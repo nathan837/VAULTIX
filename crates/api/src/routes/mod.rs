@@ -21,6 +21,7 @@ pub fn create_router(state: AppState) -> Router {
     let protected = Router::new()
         .merge(assess::router())
         .merge(threats::router())
+        .nest("/api/v1", intelligence::router())
         .route_layer(middleware::from_fn_with_state(
             state.clone(),
             require_api_key,
@@ -29,7 +30,7 @@ pub fn create_router(state: AppState) -> Router {
     Router::new()
         .merge(health::router())
         .merge(protected)
-        .nest("/api/v1", intelligence::router())
+        .nest("/api/v1", intelligence::peer_router())
         .with_state(state)
 }
 

@@ -35,12 +35,14 @@ def main() -> None:
             except Exception as exc:
                 st.error(f"Connection failed: {exc}")
 
-    tab_tx, tab_wallet, tab_sim, tab_threats = st.tabs(
+    tab_tx, tab_wallet, tab_sim, tab_threats, tab_intel, tab_rep = st.tabs(
         [
             "Transaction Assessment",
             "Wallet Investigation",
             "Pre-Tx Simulation",
             "Stored Threat Reports",
+            "Report & Observations",
+            "Node Reputation",
         ]
     )
 
@@ -83,6 +85,59 @@ def main() -> None:
         if st.button("Query Threat Reports") and query_addr.strip():
             resp = requests.get(
                 f"{api_url}/api/v1/threats/{query_addr.strip()}",
+                headers=build_headers(api_key),
+                timeout=10,
+            )
+            st.json(resp.json())
+
+    with tab_intel:
+        report_id = st.text_input("Report ID (e.g. rep-tx-...)")
+        col_fetch, col_obs = st.columns(2)
+        with col_fetch:
+            if st.button("Get Report Details") and report_id.strip():
+                resp = requests.get(
+                    f"{api_url}/api/v1/reports/{report_id.strip()}",
+                    headers=build_headers(api_key),
+                    timeout=10,
+                )
+                st.json(resp.json())
+        with col_obs:
+            if st.button("List Observations") and report_id.strip():
+                resp = requests.get(
+                    f"{api_url}/api/v1/reports/{report_id.strip()}/observations",
+                    headers=build_headers(api_key),
+                    timeout=10,
+                )
+                st.json(resp.json())
+
+        st.subheader("Submit Independent Observation")
+        evidence_text = st.text_area("Evidence lines (one per line)")
+        col_confirm, col_dispute = st.columns(2)
+        evidence_list = [line.strip() for line in evidence_text.splitlines() if line.strip()]
+        with col_confirm:
+            if st.button("Confirm Report") and report_id.strip():
+                resp = requests.post(
+                    f"{api_url}/api/v1/reports/{report_id.strip()}/confirm",
+                    headers=build_headers(api_key),
+                    json={"evidence": evidence_list},
+                    timeout=15,
+                )
+                st.json(resp.json())
+        with col_dispute:
+            if st.button("Dispute Report") and report_id.strip():
+                resp = requests.post(
+                    f"{api_url}/api/v1/reports/{report_id.strip()}/dispute",
+                    headers=build_headers(api_key),
+                    json={"evidence": evidence_list},
+                    timeout=15,
+                )
+                st.json(resp.json())
+
+    with tab_rep:
+        node_id = st.text_input("Cryptographic Node ID (ed25519:<hex>)")
+        if st.button("Check Reputation") and node_id.strip():
+            resp = requests.get(
+                f"{api_url}/api/v1/reputation/{node_id.strip()}",
                 headers=build_headers(api_key),
                 timeout=10,
             )

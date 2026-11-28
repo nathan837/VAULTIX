@@ -34,6 +34,7 @@ pub struct AssessTransactionResponse {
     pub authority_changes: Vec<AuthorityChange>,
     pub delegations: Vec<TokenDelegation>,
     pub threat_report: Option<ThreatReport>,
+    pub peers_notified: usize,
     pub prior_threat_reports: Vec<ThreatReport>,
 }
 
@@ -80,7 +81,7 @@ pub fn router() -> Router<AppState> {
         .route("/api/v1/assess/simulate", post(simulate_transaction))
 }
 
-/// Handles `POST /api/v1/assess/transaction`: fetches via RPC, analyzes, and persists high-severity reports.
+/// Handles `POST /api/v1/assess/transaction`: fetches via RPC, analyzes, signs/stores high-severity reports, and broadcasts to peers.
 async fn assess_transaction(
     State(state): State<AppState>,
     Json(req): Json<AssessTransactionRequest>,
@@ -99,10 +100,12 @@ async fn assess_transaction(
     let now = current_unix_timestamp();
     let analysis = state.detector.analyze_decoded_transaction(&decoded, now)?;
     let report_id = format!("rep-tx-{sig}-{now}");
-    let threat_report =
-        state
-            .detector
-            .generate_threat_report(&analysis, &state.config.node_id, &report_id, 50)?;
+    let unsigned_report = state.detector.generate_threat_report(
+        &analysis,
+        state.identity.node_id(),
+        &report_id,
+        50,
+    )?;
 
     let repo = SqliteThreatReportRepository::new(state.db.pool().clone());
     let mut prior_threat_reports = repo.find_by_subject(sig).await?;
@@ -110,9 +113,13 @@ async fn assess_transaction(
         prior_threat_reports.extend(repo.find_by_subject(addr).await?);
     }
 
-    if let Some(report) = &threat_report {
-        repo.insert(report).await?;
-    }
+    let (threat_report, peers_notified) = if let Some(report) = unsigned_report {
+        let (signed, _outcome, notified) =
+            crate::routes::intelligence::publish_local_report(&state, &report).await?;
+        (Some(signed), notified)
+    } else {
+        (None, 0)
+    };
 
     Ok((
         StatusCode::OK,
@@ -125,6 +132,7 @@ async fn assess_transaction(
             authority_changes: analysis.authority_changes,
             delegations: analysis.delegations,
             threat_report,
+            peers_notified,
             prior_threat_reports,
         }),
     ))
@@ -178,7 +186,7 @@ async fn assess_wallet(
     ))
 }
 
-/// Handles `POST /api/v1/assess/simulate` for pre-transaction simulation (PRD FR-16).
+/// Handles `POST /api/v1/assess/simulate` for pre-transaction simulation and log-based risk warnings (PRD FR-16).
 async fn simulate_transaction(
     State(state): State<AppState>,
     Json(req): Json<SimulateTransactionRequest>,
@@ -195,6 +203,9 @@ async fn simulate_transaction(
     if simulation.err.is_some() {
         warnings.push("Simulated transaction returned an on-chain execution error".to_string());
     }
+    if let Some(logs) = &simulation.logs {
+        warnings.extend(analyze_simulation_logs(logs));
+    }
 
     Ok((
         StatusCode::OK,
@@ -203,6 +214,36 @@ async fn simulate_transaction(
             warnings,
         }),
     ))
+}
+
+/// Scans simulated Solana program logs for high-risk instructions or failure indicators.
+fn analyze_simulation_logs(logs: &[String]) -> Vec<String> {
+    const RISK_PATTERNS: &[(&str, &str)] = &[
+        (
+            "Instruction: SetAuthority",
+            "Simulation invokes SetAuthority: verify account/mint ownership transfer is intentional",
+        ),
+        (
+            "Instruction: Approve",
+            "Simulation invokes Approve/ApproveChecked: verify token delegation target and amount",
+        ),
+        (
+            "Instruction: CloseAccount",
+            "Simulation invokes CloseAccount: verify closing account and rent destination",
+        ),
+        (
+            "Instruction: Upgrade",
+            "Simulation invokes program Upgrade: verify program upgrade authority change",
+        ),
+    ];
+
+    let mut warnings = Vec::new();
+    for (pattern, message) in RISK_PATTERNS {
+        if logs.iter().any(|line| line.contains(pattern)) {
+            warnings.push((*message).to_string());
+        }
+    }
+    warnings
 }
 
 /// Returns the current Unix timestamp in seconds.

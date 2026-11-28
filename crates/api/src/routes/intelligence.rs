@@ -119,7 +119,7 @@ pub struct ReputationResponse {
     pub updated_at: i64,
 }
 
-/// Registers intelligence routes under the `/api/v1` prefix.
+/// Registers operator-facing intelligence routes under the `/api/v1` prefix.
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/reports", post(submit_report))
@@ -127,18 +127,27 @@ pub fn router() -> Router<AppState> {
         .route("/reports/:id/confirm", post(confirm_report))
         .route("/reports/:id/dispute", post(dispute_report))
         .route("/reports/:id/observations", get(list_observations))
+        .route("/reputation/:address", get(get_reputation))
+}
+
+/// Registers peer-to-peer and node-status routes under the `/api/v1` prefix.
+///
+/// Peer endpoints authenticate requests using Ed25519 signatures and `PeerRegistry`
+/// membership rather than the operator `VAULTIX_API_KEY`.
+pub fn peer_router() -> Router<AppState> {
+    Router::new()
         .route("/peers/reports", post(receive_peer_report))
         .route("/peers/observations", post(receive_peer_observation))
-        .route("/reputation/:address", get(get_reputation))
         .route("/node/status", get(node_status))
 }
 
-/// Signs, validates, stores, and broadcasts a locally produced report.
-async fn submit_report(
-    State(state): State<AppState>,
-    Json(report): Json<ThreatReport>,
-) -> Result<Json<LocalReportAck>, ApiError> {
-    let signed = sign_report(&state.identity, &report)?;
+/// Signs a locally generated `ThreatReport` with this node's Ed25519 identity,
+/// validates and stores it in `ReportStore`, and broadcasts it to all configured peers.
+pub(crate) async fn publish_local_report(
+    state: &AppState,
+    report: &ThreatReport,
+) -> Result<(ThreatReport, IngestOutcome, usize), ApiError> {
+    let signed = sign_report(&state.identity, report)?;
     let validated = state.validator.validate_now(&signed)?;
     let observed_at = current_unix_secs()?;
     let provenance = ReportProvenance {
@@ -164,6 +173,16 @@ async fn submit_report(
             }
         }
     }
+
+    Ok((signed, outcome, peers_notified))
+}
+
+/// Signs, validates, stores, and broadcasts a locally produced report.
+async fn submit_report(
+    State(state): State<AppState>,
+    Json(report): Json<ThreatReport>,
+) -> Result<Json<LocalReportAck>, ApiError> {
+    let (signed, outcome, peers_notified) = publish_local_report(&state, &report).await?;
 
     Ok(Json(LocalReportAck {
         report_id: signed.id,
