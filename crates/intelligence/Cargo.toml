@@ -1,0 +1,10 @@
+[package]
+name = "vaultix-intelligence"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Threat report signing, verification, and node reputation for Vaultix"
+
+[dependencies]
+vaultix-core.workspace = true

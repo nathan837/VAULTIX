@@ -1,0 +1,21 @@
+[package]
+name = "vaultix-api"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "HTTP API server and application entry point for Vaultix"
+
+[[bin]]
+name = "vaultix-api"
+path = "src/main.rs"
+
+[dependencies]
+vaultix-core.workspace = true
+vaultix-database.workspace = true
+axum.workspace = true
+tokio.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true

@@ -1,0 +1,10 @@
+[package]
+name = "vaultix-blockchain"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Solana RPC monitoring and transaction decoding for Vaultix"
+
+[dependencies]
+vaultix-core.workspace = true

@@ -1,0 +1,10 @@
+[package]
+name = "vaultix-networking"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Node identity and peer-to-peer threat intelligence exchange for Vaultix"
+
+[dependencies]
+vaultix-core.workspace = true

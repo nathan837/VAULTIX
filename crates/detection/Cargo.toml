@@ -1,0 +1,10 @@
+[package]
+name = "vaultix-detection"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Fraud detection heuristics and risk scoring for Vaultix"
+
+[dependencies]
+vaultix-core.workspace = true
