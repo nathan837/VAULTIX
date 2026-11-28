@@ -9,4 +9,7 @@ pub mod models;
 
 pub use config::AppConfig;
 pub use errors::{Result, VaultixError};
-pub use models::{DetectionResult, RiskAssessment, RiskLevel, ThreatReport, TransactionData};
+pub use models::{
+    DetectionResult, RiskAssessment, RiskLevel, RiskScoreError, ThreatEvidence, ThreatReport,
+    TransactionData,
+};

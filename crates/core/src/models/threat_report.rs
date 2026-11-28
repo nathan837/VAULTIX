@@ -7,6 +7,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::errors::{Result, VaultixError};
+use crate::models::evidence::ThreatEvidence;
 
 /// Maximum allowed severity value on the 0–100 scale.
 pub const MAX_SEVERITY: u8 = 100;
@@ -29,8 +30,8 @@ pub struct ThreatReport {
     pub severity: u8,
     /// Reporter confidence score in the inclusive range `0.0..=1.0`.
     pub confidence: f64,
-    /// Human-readable or structured evidence references supporting the report.
-    pub evidence: Vec<String>,
+    /// Structured evidence items supporting the report.
+    pub evidence: Vec<ThreatEvidence>,
     /// Identifier of the Vaultix node that authored this report.
     pub reporter_id: String,
     /// Unix timestamp (seconds since epoch) when the report was created.
@@ -40,7 +41,8 @@ pub struct ThreatReport {
 }
 
 impl ThreatReport {
-    /// Validates required fields, severity bounds (`0..=100`), and confidence bounds (`0.0..=1.0`).
+    /// Validates required fields, severity bounds (`0..=100`), confidence bounds (`0.0..=1.0`),
+    /// and each attached [`ThreatEvidence`] item.
     pub fn validate(&self) -> Result<()> {
         if self.id.trim().is_empty() {
             return Err(VaultixError::Validation(
@@ -79,6 +81,9 @@ impl ThreatReport {
                 self.confidence
             )));
         }
+        for item in &self.evidence {
+            item.validate()?;
+        }
         Ok(())
     }
 }
@@ -86,6 +91,7 @@ impl ThreatReport {
 #[cfg(test)]
 mod tests {
     use super::ThreatReport;
+    use crate::models::evidence::ThreatEvidence;
 
     // Builds a valid baseline ThreatReport fixture for unit tests.
     fn sample_report() -> ThreatReport {
@@ -96,7 +102,14 @@ mod tests {
             threat_type: "wallet_drainer".to_string(),
             severity: 85,
             confidence: 0.92,
-            evidence: vec!["suspicious approve instruction".to_string()],
+            evidence: vec![ThreatEvidence {
+                evidence_type: "suspicious_instruction".to_string(),
+                description: "Suspicious approve instruction observed".to_string(),
+                subject: "11111111111111111111111111111111".to_string(),
+                supporting_data: None,
+                observed_at: 1_700_000_000,
+                source: "vaultix-detection".to_string(),
+            }],
             reporter_id: "node-alpha".to_string(),
             timestamp: 1_700_000_000,
             signature: None,
