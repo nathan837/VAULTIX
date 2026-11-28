@@ -223,6 +223,10 @@ mod tests {
             log_messages: vec![],
             fee_lamports: Some(5000),
             version: None,
+            pre_balances: vec![],
+            post_balances: vec![],
+            pre_token_balances: vec![],
+            post_token_balances: vec![],
         };
 
         let sol = extract_sol_transfers(&tx);

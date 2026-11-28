@@ -324,6 +324,26 @@ pub fn normalize_transaction(
         .unwrap_or_default();
 
     let fee_lamports = raw.meta.as_ref().and_then(|meta| meta.fee);
+    let pre_balances = raw
+        .meta
+        .as_ref()
+        .map(|meta| meta.pre_balances.clone())
+        .unwrap_or_default();
+    let post_balances = raw
+        .meta
+        .as_ref()
+        .map(|meta| meta.post_balances.clone())
+        .unwrap_or_default();
+    let pre_token_balances = raw
+        .meta
+        .as_ref()
+        .map(|meta| meta.pre_token_balances.clone())
+        .unwrap_or_default();
+    let post_token_balances = raw
+        .meta
+        .as_ref()
+        .map(|meta| meta.post_token_balances.clone())
+        .unwrap_or_default();
 
     let transaction = TransactionData {
         signature,
@@ -341,6 +361,10 @@ pub fn normalize_transaction(
         log_messages,
         fee_lamports,
         version: raw.version,
+        pre_balances,
+        post_balances,
+        pre_token_balances,
+        post_token_balances,
     }
 }
 

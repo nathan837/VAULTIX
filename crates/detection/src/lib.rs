@@ -191,6 +191,10 @@ impl FraudDetector for DetectionEngine {
             log_messages: vec![],
             fee_lamports: None,
             version: None,
+            pre_balances: vec![],
+            post_balances: vec![],
+            pre_token_balances: vec![],
+            post_token_balances: vec![],
         };
         let now = tx.timestamp.unwrap_or(0);
         Ok(rules::detect_known_malicious(
@@ -249,6 +253,10 @@ mod tests {
             log_messages: vec![],
             fee_lamports: Some(5000),
             version: None,
+            pre_balances: vec![],
+            post_balances: vec![],
+            pre_token_balances: vec![],
+            post_token_balances: vec![],
         }
     }
 
@@ -373,5 +381,93 @@ mod tests {
             .analyze_wallet_history("FlaggedWallet", &[], &[], None, 1_700_000_000)
             .expect("flagged wallet analysis should succeed");
         assert_eq!(flagged.risk_assessment.risk_level, RiskLevel::Critical);
+    }
+
+    // Verifies SOL balance-ratio sweep detection when paired with suspicious instruction context.
+    #[test]
+    fn detects_sol_balance_sweep_with_authority_change() {
+        let engine = DetectionEngine::new(ThreatIntelList::new());
+        let mut tx = make_tx(
+            "sig-sweep",
+            vec!["Victim", "Attacker"],
+            vec![SPL_TOKEN_PROGRAM_ID, SYSTEM_PROGRAM_ID],
+            vec![DecodedInstruction {
+                program_id: SPL_TOKEN_PROGRAM_ID.to_string(),
+                program: Some("spl-token".to_string()),
+                parsed: Some(json!({
+                    "type": "setAuthority",
+                    "info": {
+                        "account": "VictimAta",
+                        "authorityType": "accountOwner",
+                        "authority": "Victim",
+                        "newAuthority": "Attacker"
+                    }
+                })),
+                raw_data: None,
+                accounts: vec![],
+            }],
+        );
+        tx.pre_balances = vec![1_000_000_000, 0];
+        tx.post_balances = vec![50_000_000, 950_000_000];
+
+        let analysis = engine
+            .analyze_decoded_transaction(&tx, 1_700_000_000)
+            .expect("analysis should succeed");
+        assert!(analysis
+            .detections
+            .iter()
+            .any(|d| d.threat_category == "sol_balance_sweep"));
+    }
+
+    // Verifies SPL token balance-ratio sweep detection using preTokenBalances and postTokenBalances.
+    #[test]
+    fn detects_spl_balance_sweep_with_delegation() {
+        let engine = DetectionEngine::new(ThreatIntelList::new());
+        let mut tx = make_tx(
+            "sig-spl-sweep",
+            vec!["Victim", "VictimAta", "Attacker"],
+            vec![SPL_TOKEN_PROGRAM_ID],
+            vec![DecodedInstruction {
+                program_id: SPL_TOKEN_PROGRAM_ID.to_string(),
+                program: Some("spl-token".to_string()),
+                parsed: Some(json!({
+                    "type": "approve",
+                    "info": {
+                        "source": "VictimAta",
+                        "delegate": "Attacker",
+                        "owner": "Victim",
+                        "amount": "18446744073709551615"
+                    }
+                })),
+                raw_data: None,
+                accounts: vec![],
+            }],
+        );
+        tx.pre_token_balances = vec![vaultix_blockchain::TokenBalanceEntry {
+            account_index: 1,
+            mint: "UsdcMint".to_string(),
+            owner: Some("Victim".to_string()),
+            ui_token_amount: vaultix_blockchain::UiTokenAmount {
+                amount: "10000000".to_string(),
+                decimals: 6,
+            },
+        }];
+        tx.post_token_balances = vec![vaultix_blockchain::TokenBalanceEntry {
+            account_index: 1,
+            mint: "UsdcMint".to_string(),
+            owner: Some("Victim".to_string()),
+            ui_token_amount: vaultix_blockchain::UiTokenAmount {
+                amount: "0".to_string(),
+                decimals: 6,
+            },
+        }];
+
+        let analysis = engine
+            .analyze_decoded_transaction(&tx, 1_700_000_000)
+            .expect("analysis should succeed");
+        assert!(analysis
+            .detections
+            .iter()
+            .any(|d| d.threat_category == "spl_balance_sweep"));
     }
 }

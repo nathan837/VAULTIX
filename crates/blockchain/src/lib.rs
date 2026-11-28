@@ -18,7 +18,9 @@ pub mod transfers;
 pub mod types;
 
 pub use authority::{
-    extract_authority_changes, extract_token_delegations, AuthorityChange, TokenDelegation,
+    extract_authority_changes, extract_token_delegations, parse_mint_authority_info,
+    parse_program_upgrade_info, AuthorityChange, MintAuthorityInfo, ProgramUpgradeInfo,
+    TokenDelegation,
 };
 pub use rpc::{normalize_transaction, SolanaRpcClient};
 pub use transfers::{
@@ -27,7 +29,8 @@ pub use transfers::{
 };
 pub use types::{
     AccountInfo, DecodedInstruction, DecodedTransaction, GetTransactionResult,
-    InnerInstructionGroup, SignatureInfo, SimulationResult, TransactionVersion,
+    InnerInstructionGroup, SignatureInfo, SimulationResult, TokenBalanceEntry, TransactionVersion,
+    UiTokenAmount,
 };
 
 use vaultix_core::{Result, TransactionData, VaultixError};

@@ -7,7 +7,9 @@ use axum::http::StatusCode;
 use axum::routing::post;
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
-use vaultix_blockchain::{AuthorityChange, SolTransfer, SplTokenTransfer, TokenDelegation};
+use vaultix_blockchain::{
+    AuthorityChange, SimulationResult, SolTransfer, SplTokenTransfer, TokenDelegation,
+};
 use vaultix_core::{DetectionResult, RiskAssessment, ThreatReport, VaultixError};
 use vaultix_database::repositories::{SqliteThreatReportRepository, ThreatReportRepository};
 
@@ -32,6 +34,7 @@ pub struct AssessTransactionResponse {
     pub authority_changes: Vec<AuthorityChange>,
     pub delegations: Vec<TokenDelegation>,
     pub threat_report: Option<ThreatReport>,
+    pub prior_threat_reports: Vec<ThreatReport>,
 }
 
 /// Request payload for `POST /api/v1/assess/wallet`.
@@ -52,6 +55,21 @@ pub struct AssessWalletResponse {
     pub failed_tx_count: usize,
     pub risk_assessment: RiskAssessment,
     pub detections: Vec<DetectionResult>,
+    pub prior_threat_reports: Vec<ThreatReport>,
+}
+
+/// Request payload for `POST /api/v1/assess/simulate`.
+#[derive(Debug, Deserialize)]
+pub struct SimulateTransactionRequest {
+    /// Base64-encoded serialized Solana transaction to simulate without submitting.
+    pub encoded_transaction: String,
+}
+
+/// Response payload for `POST /api/v1/assess/simulate`.
+#[derive(Debug, Serialize)]
+pub struct SimulateTransactionResponse {
+    pub simulation: SimulationResult,
+    pub warnings: Vec<String>,
 }
 
 /// Registers assessment routes under `/api/v1/assess/*`.
@@ -59,6 +77,7 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/v1/assess/transaction", post(assess_transaction))
         .route("/api/v1/assess/wallet", post(assess_wallet))
+        .route("/api/v1/assess/simulate", post(simulate_transaction))
 }
 
 /// Handles `POST /api/v1/assess/transaction`: fetches via RPC, analyzes, and persists high-severity reports.
@@ -85,8 +104,13 @@ async fn assess_transaction(
             .detector
             .generate_threat_report(&analysis, &state.config.node_id, &report_id, 50)?;
 
+    let repo = SqliteThreatReportRepository::new(state.db.pool().clone());
+    let mut prior_threat_reports = repo.find_by_subject(sig).await?;
+    for addr in decoded.transaction.account_addresses.iter().take(10) {
+        prior_threat_reports.extend(repo.find_by_subject(addr).await?);
+    }
+
     if let Some(report) = &threat_report {
-        let repo = SqliteThreatReportRepository::new(state.db.pool().clone());
         repo.insert(report).await?;
     }
 
@@ -101,6 +125,7 @@ async fn assess_transaction(
             authority_changes: analysis.authority_changes,
             delegations: analysis.delegations,
             threat_report,
+            prior_threat_reports,
         }),
     ))
 }
@@ -136,6 +161,9 @@ async fn assess_wallet(
         now,
     )?;
 
+    let repo = SqliteThreatReportRepository::new(state.db.pool().clone());
+    let prior_threat_reports = repo.find_by_subject(address).await?;
+
     Ok((
         StatusCode::OK,
         Json(AssessWalletResponse {
@@ -145,6 +173,34 @@ async fn assess_wallet(
             failed_tx_count: analysis.failed_tx_count,
             risk_assessment: analysis.risk_assessment,
             detections: analysis.detections,
+            prior_threat_reports,
+        }),
+    ))
+}
+
+/// Handles `POST /api/v1/assess/simulate` for pre-transaction simulation (PRD FR-16).
+async fn simulate_transaction(
+    State(state): State<AppState>,
+    Json(req): Json<SimulateTransactionRequest>,
+) -> std::result::Result<(StatusCode, Json<SimulateTransactionResponse>), ApiError> {
+    let encoded = req.encoded_transaction.trim();
+    if encoded.is_empty() {
+        return Err(
+            VaultixError::Validation("encoded_transaction must not be empty".to_string()).into(),
+        );
+    }
+
+    let simulation = state.rpc.simulate_transaction(encoded).await?;
+    let mut warnings = Vec::new();
+    if simulation.err.is_some() {
+        warnings.push("Simulated transaction returned an on-chain execution error".to_string());
+    }
+
+    Ok((
+        StatusCode::OK,
+        Json(SimulateTransactionResponse {
+            simulation,
+            warnings,
         }),
     ))
 }

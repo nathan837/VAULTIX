@@ -4,8 +4,8 @@ use std::collections::HashMap;
 
 use serde_json::json;
 use vaultix_blockchain::{
-    AuthorityChange, DecodedTransaction, SignatureInfo, SolTransfer, SplTokenTransfer,
-    TokenDelegation,
+    AuthorityChange, DecodedTransaction, MintAuthorityInfo, ProgramUpgradeInfo, SignatureInfo,
+    SolTransfer, SplTokenTransfer, TokenDelegation,
 };
 use vaultix_core::{DetectionResult, ThreatEvidence};
 
@@ -278,6 +278,206 @@ pub fn detect_drain_patterns(
                     source: "vaultix-detection".to_string(),
                 }],
                 subject: sig.clone(),
+                detected_at: now,
+            });
+        }
+    }
+
+    // Balance-ratio sweep detection (requires suspicious instruction context to avoid false positives).
+    let has_suspicious_context = !authority_changes.is_empty()
+        || !delegations.is_empty()
+        || sol_transfers.len() + spl_transfers.len() >= 2;
+
+    if has_suspicious_context {
+        for (idx, (pre, post)) in decoded
+            .pre_balances
+            .iter()
+            .zip(decoded.post_balances.iter())
+            .enumerate()
+        {
+            // Ignore dust accounts (< 0.01 SOL) and non-decreasing balances.
+            if *pre >= 10_000_000 && *post < *pre {
+                let drained = pre - post;
+                if drained * 100 >= *pre * 90 {
+                    let account = decoded
+                        .transaction
+                        .account_addresses
+                        .get(idx)
+                        .cloned()
+                        .unwrap_or_else(|| format!("account_index_{idx}"));
+                    let pct = (drained as f64 / *pre as f64) * 100.0;
+                    let reason = format!(
+                        "Account {account} lost {pct:.1}% of its SOL balance ({drained}/{pre} lamports) alongside suspicious instructions"
+                    );
+                    detections.push(DetectionResult {
+                        detection_id: format!("p3-sol-sweep-{sig}-{idx}"),
+                        threat_category: "sol_balance_sweep".to_string(),
+                        severity: 75,
+                        confidence: 0.78,
+                        description: reason.clone(),
+                        evidence: vec![ThreatEvidence {
+                            evidence_type: "sol_balance_sweep".to_string(),
+                            description: reason,
+                            subject: account,
+                            supporting_data: Some(json!({
+                                "transaction": sig,
+                                "pre_lamports": pre,
+                                "post_lamports": post,
+                                "drained_pct": pct,
+                            })),
+                            observed_at: now,
+                            source: "vaultix-detection".to_string(),
+                        }],
+                        subject: sig.clone(),
+                        detected_at: now,
+                    });
+                }
+            }
+        }
+
+        // SPL Token balance-ratio sweep detection (>= 95% drain of a token account).
+        for pre_entry in &decoded.pre_token_balances {
+            let Ok(pre_amt) = pre_entry.ui_token_amount.amount.parse::<u128>() else {
+                continue;
+            };
+            if pre_amt == 0 {
+                continue;
+            }
+            let post_amt = decoded
+                .post_token_balances
+                .iter()
+                .find(|p| p.account_index == pre_entry.account_index && p.mint == pre_entry.mint)
+                .and_then(|p| p.ui_token_amount.amount.parse::<u128>().ok())
+                .unwrap_or(0);
+
+            if post_amt < pre_amt {
+                let drained = pre_amt - post_amt;
+                if drained * 100 >= pre_amt * 95 {
+                    let account = decoded
+                        .transaction
+                        .account_addresses
+                        .get(pre_entry.account_index)
+                        .cloned()
+                        .unwrap_or_else(|| format!("account_index_{}", pre_entry.account_index));
+                    let pct = (drained as f64 / pre_amt as f64) * 100.0;
+                    let reason = format!(
+                        "Token account {account} (mint {}) lost {pct:.1}% of its balance alongside suspicious instructions",
+                        pre_entry.mint
+                    );
+                    detections.push(DetectionResult {
+                        detection_id: format!("p3-spl-sweep-{sig}-{}", pre_entry.account_index),
+                        threat_category: "spl_balance_sweep".to_string(),
+                        severity: 78,
+                        confidence: 0.80,
+                        description: reason.clone(),
+                        evidence: vec![ThreatEvidence {
+                            evidence_type: "spl_balance_sweep".to_string(),
+                            description: reason,
+                            subject: account,
+                            supporting_data: Some(json!({
+                                "transaction": sig,
+                                "mint": pre_entry.mint,
+                                "pre_amount": pre_amt.to_string(),
+                                "post_amount": post_amt.to_string(),
+                                "drained_pct": pct,
+                            })),
+                            observed_at: now,
+                            source: "vaultix-detection".to_string(),
+                        }],
+                        subject: sig.clone(),
+                        detected_at: now,
+                    });
+                }
+            }
+        }
+    }
+
+    detections
+}
+
+/// Evaluates mint/freeze authorities and program upgrade authorities for risk indicators (PRD §5.2).
+pub fn detect_mint_and_program_risks(
+    subject: &str,
+    mint_info: Option<&MintAuthorityInfo>,
+    program_info: Option<&ProgramUpgradeInfo>,
+    intel: &ThreatIntelList,
+    now: i64,
+) -> Vec<DetectionResult> {
+    let mut detections = Vec::new();
+
+    if let Some(mint) = mint_info {
+        if let Some(freeze_auth) = &mint.freeze_authority {
+            let flagged = intel.get_address(freeze_auth).is_some();
+            let reason =
+                format!("Token mint {subject} retains active freezeAuthority {freeze_auth}");
+            detections.push(DetectionResult {
+                detection_id: format!("p2-mint-freeze-{subject}"),
+                threat_category: "active_freeze_authority".to_string(),
+                severity: if flagged { 85 } else { 40 },
+                confidence: if flagged { 0.90 } else { 0.65 },
+                description: reason.clone(),
+                evidence: vec![ThreatEvidence {
+                    evidence_type: "active_freeze_authority".to_string(),
+                    description: reason,
+                    subject: subject.to_string(),
+                    supporting_data: Some(
+                        json!({ "freeze_authority": freeze_auth, "flagged": flagged }),
+                    ),
+                    observed_at: now,
+                    source: "vaultix-detection".to_string(),
+                }],
+                subject: subject.to_string(),
+                detected_at: now,
+            });
+        }
+        if let Some(mint_auth) = &mint.mint_authority {
+            if intel.get_address(mint_auth).is_some() {
+                let reason = format!(
+                    "Token mint {subject} mintAuthority {mint_auth} is on the threat intelligence list"
+                );
+                detections.push(DetectionResult {
+                    detection_id: format!("p2-mint-auth-{subject}"),
+                    threat_category: "flagged_mint_authority".to_string(),
+                    severity: 85,
+                    confidence: 0.90,
+                    description: reason.clone(),
+                    evidence: vec![ThreatEvidence {
+                        evidence_type: "flagged_mint_authority".to_string(),
+                        description: reason,
+                        subject: subject.to_string(),
+                        supporting_data: Some(json!({ "mint_authority": mint_auth })),
+                        observed_at: now,
+                        source: "vaultix-detection".to_string(),
+                    }],
+                    subject: subject.to_string(),
+                    detected_at: now,
+                });
+            }
+        }
+    }
+
+    if let Some(prog) = program_info {
+        if let Some(upgrade_auth) = &prog.upgrade_authority {
+            let flagged = intel.get_address(upgrade_auth).is_some();
+            let reason =
+                format!("Program {subject} is mutable with upgradeAuthority {upgrade_auth}");
+            detections.push(DetectionResult {
+                detection_id: format!("p2-prog-upgrade-{subject}"),
+                threat_category: "mutable_program_upgrade_authority".to_string(),
+                severity: if flagged { 88 } else { 30 },
+                confidence: if flagged { 0.90 } else { 0.60 },
+                description: reason.clone(),
+                evidence: vec![ThreatEvidence {
+                    evidence_type: "mutable_program_upgrade_authority".to_string(),
+                    description: reason,
+                    subject: subject.to_string(),
+                    supporting_data: Some(
+                        json!({ "upgrade_authority": upgrade_auth, "flagged": flagged }),
+                    ),
+                    observed_at: now,
+                    source: "vaultix-detection".to_string(),
+                }],
+                subject: subject.to_string(),
                 detected_at: now,
             });
         }

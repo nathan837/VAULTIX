@@ -1,5 +1,8 @@
 //! Shared application state injected into Axum route handlers.
 
+use std::path::Path;
+
+use tracing::info;
 use vaultix_blockchain::SolanaRpcClient;
 use vaultix_core::{AppConfig, Result};
 use vaultix_database::Database;
@@ -16,18 +19,33 @@ pub struct AppState {
     pub rpc: SolanaRpcClient,
     /// Deterministic rule-based fraud detection engine.
     pub detector: DetectionEngine,
+    /// Optional API key required on `/api/v1/*` endpoints when `VAULTIX_API_KEY` is set.
+    pub api_key: Option<String>,
 }
 
 impl AppState {
-    /// Creates a new [`AppState`] with default [`SolanaRpcClient`] and empty [`ThreatIntelList`].
+    /// Creates a new [`AppState`], optionally loading `VAULTIX_THREAT_INTEL_PATH`
+    /// and `VAULTIX_API_KEY` from environment variables.
     pub fn new(config: AppConfig, db: Database) -> Result<Self> {
         let rpc = SolanaRpcClient::new(&config.solana_rpc_url)?;
-        let detector = DetectionEngine::new(ThreatIntelList::new());
+        let intel = match std::env::var("VAULTIX_THREAT_INTEL_PATH") {
+            Ok(path) if !path.trim().is_empty() => {
+                info!(path = %path, "loading local threat intelligence list");
+                ThreatIntelList::from_json_file(Path::new(path.trim()))?
+            }
+            _ => ThreatIntelList::new(),
+        };
+        let api_key = std::env::var("VAULTIX_API_KEY")
+            .ok()
+            .map(|k| k.trim().to_string())
+            .filter(|k| !k.is_empty());
+
         Ok(Self {
             config,
             db,
             rpc,
-            detector,
+            detector: DetectionEngine::new(intel),
+            api_key,
         })
     }
 
@@ -43,6 +61,7 @@ impl AppState {
             db,
             rpc,
             detector,
+            api_key: None,
         }
     }
 }

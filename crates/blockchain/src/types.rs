@@ -56,6 +56,40 @@ pub struct DecodedTransaction {
     pub fee_lamports: Option<u64>,
     /// Transaction version (`legacy` or `0`), if reported by RPC.
     pub version: Option<TransactionVersion>,
+    /// Pre-transaction lamport balances aligned with `transaction.account_addresses`.
+    #[serde(default)]
+    pub pre_balances: Vec<u64>,
+    /// Post-transaction lamport balances aligned with `transaction.account_addresses`.
+    #[serde(default)]
+    pub post_balances: Vec<u64>,
+    /// Pre-transaction SPL token account balances reported by RPC.
+    #[serde(default)]
+    pub pre_token_balances: Vec<TokenBalanceEntry>,
+    /// Post-transaction SPL token account balances reported by RPC.
+    #[serde(default)]
+    pub post_token_balances: Vec<TokenBalanceEntry>,
+}
+
+/// SPL token balance entry from `meta.preTokenBalances` / `meta.postTokenBalances`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TokenBalanceEntry {
+    /// Index into `transaction.account_addresses`.
+    pub account_index: usize,
+    /// Token mint address.
+    pub mint: String,
+    /// Optional owner wallet address.
+    pub owner: Option<String>,
+    /// Raw token amount string and decimals.
+    pub ui_token_amount: UiTokenAmount,
+}
+
+/// Token amount representation inside [`TokenBalanceEntry`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UiTokenAmount {
+    pub amount: String,
+    pub decimals: u8,
 }
 
 // --- Typed Solana JSON-RPC (`getTransaction` with `encoding: "jsonParsed"`) DTOs ---
@@ -93,6 +127,18 @@ pub struct RpcTransactionMeta {
     /// Addresses loaded from v0 Address Lookup Tables.
     #[serde(default)]
     pub loaded_addresses: Option<RpcLoadedAddresses>,
+    /// Pre-transaction lamport balances.
+    #[serde(default)]
+    pub pre_balances: Vec<u64>,
+    /// Post-transaction lamport balances.
+    #[serde(default)]
+    pub post_balances: Vec<u64>,
+    /// Pre-transaction SPL token balances.
+    #[serde(default)]
+    pub pre_token_balances: Vec<TokenBalanceEntry>,
+    /// Post-transaction SPL token balances.
+    #[serde(default)]
+    pub post_token_balances: Vec<TokenBalanceEntry>,
 }
 
 /// Addresses resolved from v0 Address Lookup Tables.
