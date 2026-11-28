@@ -8,3 +8,10 @@ description = "Fraud detection heuristics and risk scoring for Vaultix"
 
 [dependencies]
 vaultix-core.workspace = true
+vaultix-blockchain.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tokio.workspace = true

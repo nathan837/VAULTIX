@@ -8,3 +8,8 @@ description = "Solana RPC monitoring and transaction decoding for Vaultix"
 
 [dependencies]
 vaultix-core.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tracing.workspace = true

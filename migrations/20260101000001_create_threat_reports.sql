@@ -1,5 +1,6 @@
 -- Initial schema for storing Vaultix threat intelligence reports.
--- Evidence is stored as a JSON-encoded array (evidence_json) for flexible querying
+-- `evidence_json` stores a JSON-encoded array of structured `ThreatEvidence` objects
+-- (`evidence_type`, `description`, `subject`, `supporting_data`, `observed_at`, `source`)
 -- while keeping the relational schema normalized for subject and threat_type lookups.
 
 CREATE TABLE IF NOT EXISTS threat_reports (

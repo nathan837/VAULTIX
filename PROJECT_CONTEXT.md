@@ -57,11 +57,12 @@ Dependency flow:
 
 ## 5. Shared Data Models (`crates/core`)
 
-- **`ThreatReport`**: Shared threat intelligence payload (`id`, `chain`, `subject`, `threat_type`, `severity` `0..=100`, `confidence` `0.0..=1.0`, `evidence`, `reporter_id`, `timestamp`, `signature`).
+- **`ThreatEvidence`**: Structured evidence item (`evidence_type`, `description`, `subject`, `supporting_data: Option<serde_json::Value>`, `observed_at`, `source`).
+- **`ThreatReport`**: Shared threat intelligence payload (`id`, `chain`, `subject`, `threat_type`, `severity` `0..=100`, `confidence` `0.0..=1.0`, `evidence: Vec<ThreatEvidence>`, `reporter_id`, `timestamp`, `signature`).
   - *Note:* Canonical serialization, schema versioning, expiration, and replay protection must be designed before production use.
 - **`TransactionData`**: Normalized Solana transaction (`signature`, `slot`, `success`, `account_addresses`, `program_ids`, `timestamp: Option<i64>`).
-- **`DetectionResult`**: Individual finding from the detection engine (`detection_id`, `threat_category`, `severity`, `confidence`, `description`, `evidence`, `subject`).
-- **`RiskAssessment`**: Aggregated subject risk (`subject`, `risk_score` `0..=100`, `risk_level: RiskLevel`, `reasons`, `assessed_at`). `RiskLevel` variants: `Low`, `Moderate`, `High`, `Critical`.
+- **`DetectionResult`**: Individual finding from the detection engine (`detection_id`, `threat_category`, `severity`, `confidence`, `description`, `evidence: Vec<ThreatEvidence>`, `subject`, `detected_at`).
+- **`RiskAssessment`**: Aggregated subject risk (`subject`, `risk_score` `0..=100`, `risk_level: RiskLevel`, `reasons`, `assessed_at`). `RiskLevel::try_from_score` maps `0–24: Low`, `25–49: Moderate`, `50–74: High`, `75–100: Critical` and rejects scores above `100`.
 
 ## 6. Coding Conventions
 
