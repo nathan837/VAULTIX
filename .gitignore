@@ -23,3 +23,8 @@ keys/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Python / Streamlit
+__pycache__/
+*.py[cod]
+.venv/
