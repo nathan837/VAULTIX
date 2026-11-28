@@ -85,7 +85,7 @@ cp .env.example .env
 cargo run -p vaultix-api
 ```
 
-Default endpoint: `http://127.0.0.1:8080/health`
+Default endpoint: `http://127.0.0.1:8080/health`. Domain endpoints are documented in `crates/api/API.md` and mounted at `/api/v1`.
 
 ## 8. Running Tests
 

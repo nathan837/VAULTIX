@@ -133,7 +133,7 @@ impl ReportValidator {
 }
 
 /// Returns the current Unix time in seconds as a signed integer.
-fn current_unix_secs() -> Result<i64> {
+pub fn current_unix_secs() -> Result<i64> {
     let duration = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_err(|_| VaultixError::Internal("system clock precedes Unix epoch".to_string()))?;

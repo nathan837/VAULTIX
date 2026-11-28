@@ -16,8 +16,8 @@ pub use storage::{
     IngestOutcome, ReportDetails, ReportProvenance, ReportStatus, ReportStore, StoredProvenance,
 };
 pub use validation::{
-    FreshnessPolicy, ReportValidator, ValidatedReport, DEFAULT_REPORT_MAX_AGE_SECS,
-    DEFAULT_REPORT_MAX_SKEW_SECS,
+    current_unix_secs, FreshnessPolicy, ReportValidator, ValidatedReport,
+    DEFAULT_REPORT_MAX_AGE_SECS, DEFAULT_REPORT_MAX_SKEW_SECS,
 };
 
 /// Legacy placeholder boundary for report verification.
