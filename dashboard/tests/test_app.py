@@ -83,5 +83,62 @@ class SubmitReportFormTest(unittest.TestCase):
         self.assertTrue(at.error)
 
 
+@unittest.skipIf(AppTest is None, "Streamlit is not installed")
+class NodeSwitcherTest(unittest.TestCase):
+    def new_app(self):
+        return AppTest.from_file(
+            str(DASHBOARD_DIR / "app.py"), default_timeout=10
+        ).run()
+
+    def test_add_profile_and_confirm_against_selected_node(self):
+        ack = api_client.ApiResult(
+            ok=True,
+            status_code=200,
+            body={
+                "report_id": "rep-switch-test",
+                "observer_node_id": "ed25519:test",
+                "kind": "confirm",
+                "status": "pending",
+                "replaced_previous": False,
+            },
+            text="",
+        )
+
+        with patch.object(api_client, "post_json", return_value=ack) as mock_post:
+            at = self.new_app()
+            at.text_input(key="new_node_name").set_value("Node B")
+            at.text_input(key="new_node_url").set_value("http://127.0.0.1:8081/")
+            at.text_input(key="new_node_api_key").set_value("test-only-key")
+            at.form_submit_button(key="add_node_button").click().run()
+
+            self.assertIn("Node B", at.session_state["node_profiles"])
+            self.assertEqual(
+                at.session_state["node_profiles"]["Node B"]["api_url"],
+                "http://127.0.0.1:8081",
+            )
+
+            at.selectbox(key="active_node_profile").select("Node B").run()
+            self.assertEqual(at.session_state["active_node_profile"], "Node B")
+
+            at.text_input(key="observe_report_id").set_value("rep-switch-test")
+            at.text_area(key="observe_evidence_text").set_value("independent recheck")
+            at.button(key="confirm_report_button").click().run()
+
+        self.assertFalse(at.exception)
+        self.assertTrue(at.success)
+        self.assertEqual(
+            mock_post.call_args.args[0],
+            "http://127.0.0.1:8081/api/v1/reports/rep-switch-test/confirm",
+        )
+        self.assertEqual(
+            mock_post.call_args.kwargs["payload"],
+            {"evidence": ["independent recheck"]},
+        )
+        self.assertEqual(
+            mock_post.call_args.kwargs["headers"]["x-api-key"],
+            "test-only-key",
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
