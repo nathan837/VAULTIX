@@ -20,7 +20,13 @@ from report_payload import (
     new_report_id,
     parse_supporting_data,
 )
-from ui import HERO_HTML, severity_style, short_node_id, status_style
+from ui import (
+    HERO_HTML,
+    decision_style,
+    severity_style,
+    short_node_id,
+    status_style,
+)
 
 DEFAULT_API_URL = os.getenv("VAULTIX_API_URL", "http://127.0.0.1:8080")
 
@@ -308,6 +314,41 @@ def render_submit_tab(api_url: str, api_key: str) -> None:
                 display_api_result(result, "Report signed, validated, and submitted.")
 
 
+def render_simulation_result(body: Dict[str, Any]) -> None:
+    """Renders the advisory pre-transaction decision returned by the API."""
+    decision_raw = str(body.get("decision", ""))
+    label, color, icon, description = decision_style(decision_raw)
+    risk_score = body.get("risk_score", "—")
+    risk_display = f"{risk_score}/100" if isinstance(risk_score, (int, float)) else "—"
+
+    with st.container(border=True, key="simulation_decision"):
+        metric_col, badge_col = st.columns([1, 2])
+        metric_col.metric("Risk score", risk_display)
+        with badge_col:
+            st.caption("Decision")
+            st.badge(label, color=color, icon=icon, help=description)
+
+        reasons = body.get("reasons") or []
+        if reasons:
+            st.caption("Reasons")
+            for reason in reasons:
+                st.markdown(f"- {reason}")
+        else:
+            st.caption("No decision reasons were returned.")
+
+        decision = decision_raw.strip().lower()
+        if decision == "block":
+            st.error("Do not sign this transaction. The node advises blocking it.")
+        elif decision == "warn":
+            st.warning("Review this transaction carefully before signing.")
+        elif decision == "allow":
+            st.success("No high-risk signals were found in the simulation.")
+
+        st.caption(
+            "Advisory only — a wallet or signing client must enforce this decision."
+        )
+
+
 def render_blockchain_tabs(api_url: str, api_key: str) -> None:
     """Renders the RPC-backed assessment tabs."""
     tab_tx, tab_wallet, tab_sim, tab_threats = st.tabs(
@@ -353,19 +394,31 @@ def render_blockchain_tabs(api_url: str, api_key: str) -> None:
                 st.json(resp.json())
 
     with tab_sim:
-        st.info("This tab needs Solana RPC configured on the API node.")
+        st.info(
+            "This tab needs Solana RPC configured on the API node. The decision is "
+            "advisory — a wallet must enforce it before signing."
+        )
         with st.container(border=True):
-            raw_tx = st.text_area("Unsigned serialized transaction (Base64)")
+            raw_tx = st.text_area(
+                "Unsigned serialized transaction (Base64)", key="simulate_raw_tx"
+            )
             if st.button(
-                "Simulate transaction", icon=":material/play_arrow:", width="stretch"
+                "Simulate transaction",
+                key="simulate_transaction_button",
+                icon=":material/play_arrow:",
+                width="stretch",
             ) and raw_tx.strip():
-                resp = requests.post(
+                result = api_client.post_json(
                     f"{api_url}/api/v1/assess/simulate",
                     headers=build_headers(api_key),
-                    json={"encoded_transaction": raw_tx.strip()},
+                    payload={"encoded_transaction": raw_tx.strip()},
                     timeout=15,
                 )
-                st.json(resp.json())
+                if result.ok and isinstance(result.body, dict):
+                    render_simulation_result(result.body)
+                    st.json(result.body)
+                else:
+                    display_api_result(result, "", toast=False)
 
     with tab_threats:
         with st.container(border=True):

@@ -13,6 +13,14 @@ STATUS_STYLES: Dict[str, Tuple[str, str, str]] = {
 
 DEFAULT_STATUS_STYLE = ("gray", ":material/help:", "Unknown status")
 
+DECISION_STYLES: Dict[str, Tuple[str, str, str]] = {
+    "allow": ("Allow", "green", ":material/check_circle:", "No high-risk signals found"),
+    "warn": ("Warn", "orange", ":material/warning:", "Review before signing"),
+    "block": ("Block", "red", ":material/block:", "Do not sign this transaction"),
+}
+
+DEFAULT_DECISION_STYLE = ("Unknown", "gray", ":material/help:", "No advisory decision returned")
+
 HERO_HTML = """
 <div style="
   background: linear-gradient(115deg, #0a0d18 0%, #171034 48%, #071b16 100%);
@@ -50,6 +58,13 @@ def status_style(status: str | None) -> Tuple[str, str, str]:
     if not status:
         return DEFAULT_STATUS_STYLE
     return STATUS_STYLES.get(status.strip().lower(), DEFAULT_STATUS_STYLE)
+
+
+def decision_style(decision: str | None) -> Tuple[str, str, str, str]:
+    """Returns ``(label, color, icon, description)`` for a simulation decision."""
+    if not decision:
+        return DEFAULT_DECISION_STYLE
+    return DECISION_STYLES.get(decision.strip().lower(), DEFAULT_DECISION_STYLE)
 
 
 def severity_style(severity: int) -> Tuple[str, str]:

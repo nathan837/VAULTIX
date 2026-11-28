@@ -207,7 +207,7 @@ async fn api_endpoints_and_optional_auth_work_end_to_end() {
         .expect("threats json");
     assert_eq!(threats["reports"].as_array().map(Vec::len), Some(1));
 
-    // 6. Simulate transaction endpoint returns simulation + execution & log warnings.
+    // 6. Simulate transaction endpoint returns simulation, warnings, and an advisory decision.
     let sim: Value = http
         .post(format!("{base}/api/v1/assess/simulate"))
         .header("x-api-key", "secret-test-key")
@@ -219,4 +219,8 @@ async fn api_endpoints_and_optional_auth_work_end_to_end() {
         .await
         .expect("simulate json");
     assert_eq!(sim["warnings"].as_array().map(Vec::len), Some(2));
+    assert_eq!(sim["decision"], "block");
+    assert_eq!(sim["blocked"], true);
+    assert_eq!(sim["risk_score"], 100);
+    assert_eq!(sim["reasons"].as_array().map(Vec::len), Some(2));
 }

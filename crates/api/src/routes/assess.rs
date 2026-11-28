@@ -66,11 +66,35 @@ pub struct SimulateTransactionRequest {
     pub encoded_transaction: String,
 }
 
+/// Advisory outcome for a simulated transaction.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PreTransactionDecision {
+    Allow,
+    Warn,
+    Block,
+}
+
+/// Additive advisory fields returned with every simulation response.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct SimulationDecision {
+    /// `allow`, `warn`, or `block`. Advisory only until a signer enforces it.
+    pub decision: PreTransactionDecision,
+    /// Heuristic risk score in `0..=100`.
+    pub risk_score: u8,
+    /// Convenience flag for clients that only need a boolean gate.
+    pub blocked: bool,
+    /// Human-readable reasons behind the risk score.
+    pub reasons: Vec<String>,
+}
+
 /// Response payload for `POST /api/v1/assess/simulate`.
 #[derive(Debug, Serialize)]
 pub struct SimulateTransactionResponse {
     pub simulation: SimulationResult,
     pub warnings: Vec<String>,
+    #[serde(flatten)]
+    pub decision: SimulationDecision,
 }
 
 /// Registers assessment routes under `/api/v1/assess/*`.
@@ -199,51 +223,115 @@ async fn simulate_transaction(
     }
 
     let simulation = state.rpc.simulate_transaction(encoded).await?;
-    let mut warnings = Vec::new();
-    if simulation.err.is_some() {
-        warnings.push("Simulated transaction returned an on-chain execution error".to_string());
-    }
-    if let Some(logs) = &simulation.logs {
-        warnings.extend(analyze_simulation_logs(logs));
-    }
+    let (warnings, decision) = evaluate_simulation(&simulation);
 
     Ok((
         StatusCode::OK,
         Json(SimulateTransactionResponse {
             simulation,
             warnings,
+            decision,
         }),
     ))
 }
 
+/// A log-based warning plus the heuristic weight it contributes to the risk score.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct SimulationWarning {
+    message: String,
+    risk_weight: u8,
+}
+
+/// Decision thresholds. These are deliberately conservative for the MVP and can
+/// be tuned later without changing the response schema.
+const WARN_THRESHOLD: u8 = 40;
+const BLOCK_THRESHOLD: u8 = 75;
+
+/// Converts simulation output into existing warnings plus the advisory decision.
+fn evaluate_simulation(simulation: &SimulationResult) -> (Vec<String>, SimulationDecision) {
+    let mut warnings = Vec::new();
+    let mut reasons = Vec::new();
+    let mut weights = Vec::new();
+
+    if simulation.err.is_some() {
+        let message = "Simulated transaction returned an on-chain execution error".to_string();
+        warnings.push(message.clone());
+        reasons.push(message);
+        weights.push(100);
+    }
+
+    if let Some(logs) = &simulation.logs {
+        for warning in analyze_simulation_logs(logs) {
+            warnings.push(warning.message.clone());
+            reasons.push(warning.message);
+            weights.push(warning.risk_weight);
+        }
+    }
+
+    let risk_score = aggregate_risk_score(&weights);
+    let decision = if risk_score >= BLOCK_THRESHOLD {
+        PreTransactionDecision::Block
+    } else if risk_score >= WARN_THRESHOLD {
+        PreTransactionDecision::Warn
+    } else {
+        PreTransactionDecision::Allow
+    };
+
+    (
+        warnings,
+        SimulationDecision {
+            decision,
+            risk_score,
+            blocked: decision == PreTransactionDecision::Block,
+            reasons,
+        },
+    )
+}
+
 /// Scans simulated Solana program logs for high-risk instructions or failure indicators.
-fn analyze_simulation_logs(logs: &[String]) -> Vec<String> {
-    const RISK_PATTERNS: &[(&str, &str)] = &[
+fn analyze_simulation_logs(logs: &[String]) -> Vec<SimulationWarning> {
+    const RISK_PATTERNS: &[(&str, &str, u8)] = &[
+        (
+            "Instruction: Upgrade",
+            "Simulation invokes program Upgrade: verify program upgrade authority change",
+            90,
+        ),
         (
             "Instruction: SetAuthority",
             "Simulation invokes SetAuthority: verify account/mint ownership transfer is intentional",
+            80,
         ),
         (
             "Instruction: Approve",
             "Simulation invokes Approve/ApproveChecked: verify token delegation target and amount",
+            65,
         ),
         (
             "Instruction: CloseAccount",
             "Simulation invokes CloseAccount: verify closing account and rent destination",
-        ),
-        (
-            "Instruction: Upgrade",
-            "Simulation invokes program Upgrade: verify program upgrade authority change",
+            45,
         ),
     ];
 
     let mut warnings = Vec::new();
-    for (pattern, message) in RISK_PATTERNS {
+    for (pattern, message, risk_weight) in RISK_PATTERNS {
         if logs.iter().any(|line| line.contains(pattern)) {
-            warnings.push((*message).to_string());
+            warnings.push(SimulationWarning {
+                message: (*message).to_string(),
+                risk_weight: *risk_weight,
+            });
         }
     }
     warnings
+}
+
+/// Uses the strongest signal plus a small bonus for distinct corroborating signals.
+fn aggregate_risk_score(weights: &[u8]) -> u8 {
+    let Some(max_weight) = weights.iter().copied().max() else {
+        return 0;
+    };
+    let corroboration_bonus = (weights.len().saturating_sub(1) * 8).min(20) as u16;
+    (u16::from(max_weight) + corroboration_bonus).min(100) as u8
 }
 
 /// Returns the current Unix timestamp in seconds.
@@ -252,4 +340,74 @@ fn current_unix_timestamp() -> i64 {
         .duration_since(UNIX_EPOCH)
         .map(|d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX))
         .unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{json, Value};
+
+    use super::{
+        aggregate_risk_score, evaluate_simulation, PreTransactionDecision, SimulationResult,
+    };
+
+    fn simulation(err: Option<Value>, logs: &[&str]) -> SimulationResult {
+        SimulationResult {
+            err,
+            logs: Some(logs.iter().map(|line| (*line).to_string()).collect()),
+            units_consumed: Some(300),
+        }
+    }
+
+    #[test]
+    fn clean_simulation_is_allowed() {
+        let (warnings, decision) = evaluate_simulation(&simulation(None, &[]));
+        assert!(warnings.is_empty());
+        assert_eq!(decision.decision, PreTransactionDecision::Allow);
+        assert_eq!(decision.risk_score, 0);
+        assert!(!decision.blocked);
+        assert!(decision.reasons.is_empty());
+    }
+
+    #[test]
+    fn token_delegation_warns_without_blocking() {
+        let (warnings, decision) =
+            evaluate_simulation(&simulation(None, &["Program log: Instruction: Approve"]));
+        assert_eq!(warnings.len(), 1);
+        assert_eq!(decision.decision, PreTransactionDecision::Warn);
+        assert_eq!(decision.risk_score, 65);
+        assert!(!decision.blocked);
+        assert_eq!(decision.reasons.len(), 1);
+    }
+
+    #[test]
+    fn authority_change_and_delegation_block() {
+        let (warnings, decision) = evaluate_simulation(&simulation(
+            None,
+            &[
+                "Program log: Instruction: SetAuthority",
+                "Program log: Instruction: Approve",
+            ],
+        ));
+        assert_eq!(warnings.len(), 2);
+        assert_eq!(decision.decision, PreTransactionDecision::Block);
+        assert_eq!(decision.risk_score, 88);
+        assert!(decision.blocked);
+    }
+
+    #[test]
+    fn execution_error_blocks_at_maximum_risk() {
+        let (warnings, decision) = evaluate_simulation(&simulation(
+            Some(json!({ "InstructionError": [0, "Custom"] })),
+            &["Program failed"],
+        ));
+        assert_eq!(warnings.len(), 1);
+        assert_eq!(decision.decision, PreTransactionDecision::Block);
+        assert_eq!(decision.risk_score, 100);
+        assert!(decision.blocked);
+    }
+
+    #[test]
+    fn risk_score_is_capped_at_one_hundred() {
+        assert_eq!(aggregate_risk_score(&[90, 80, 70, 65, 45]), 100);
+    }
 }
