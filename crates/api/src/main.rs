@@ -8,6 +8,8 @@ use vaultix_api::state::AppState;
 use vaultix_api::{build_app, init_tracing};
 use vaultix_core::{AppConfig, Result, VaultixError};
 use vaultix_database::Database;
+use vaultix_intelligence::{ObservationValidator, ReportStore, ReportValidator};
+use vaultix_networking::{NodeIdentity, PeerRegistry};
 
 /// Process entry point that delegates to [`run`] and reports fatal startup errors cleanly.
 #[tokio::main]
@@ -21,16 +23,33 @@ async fn main() -> ExitCode {
     }
 }
 
-/// Loads configuration, initializes SQLite + migrations, and serves the Axum HTTP API.
+/// Loads configuration, initializes identity and SQLite, then serves the Axum API.
 async fn run() -> Result<()> {
     let config = AppConfig::from_env()?;
     init_tracing(&config.log_level);
 
-    info!(node_id = %config.node_id, "starting Vaultix API node");
+    info!(display_node_id = %config.node_id, "starting Vaultix API node");
+
+    let identity = NodeIdentity::load_or_generate(&config.node_key_file).await?;
+    info!(node_id = %identity.node_id(), "loaded node identity");
 
     let db = Database::initialize(&config.database_url).await?;
-    let bind_addr = config.bind_address();
-    let state = AppState::new(config, db)?;
+    let validator = ReportValidator::from_config(&config)?;
+    let observation_validator = ObservationValidator::from_config(&config)?;
+    let store = ReportStore::new(db.clone());
+    let peers = PeerRegistry::from_env()?;
+    info!(peers = peers.all().len(), "loaded peer configuration");
+
+    let state = AppState::new(
+        config,
+        db,
+        identity,
+        validator,
+        observation_validator,
+        store,
+        peers,
+    )?;
+    let bind_addr = state.config.bind_address();
     let app = build_app(state);
 
     let listener = TcpListener::bind(&bind_addr)

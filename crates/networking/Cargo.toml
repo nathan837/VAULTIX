@@ -8,3 +8,14 @@ description = "Node identity and peer-to-peer threat intelligence exchange for V
 
 [dependencies]
 vaultix-core.workspace = true
+ed25519-dalek.workspace = true
+rand_core.workspace = true
+hex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+reqwest.workspace = true
+
+[dev-dependencies]
+tokio.workspace = true
+axum.workspace = true

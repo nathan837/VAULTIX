@@ -13,12 +13,12 @@ use crate::ApiError;
 
 pub mod assess;
 pub mod health;
+pub mod intelligence;
 pub mod threats;
 
 /// Builds the complete Axum [`Router`] with all route modules, optional API key auth, and shared state.
 pub fn create_router(state: AppState) -> Router {
     let protected = Router::new()
-        .merge(health::status_router())
         .merge(assess::router())
         .merge(threats::router())
         .route_layer(middleware::from_fn_with_state(
@@ -29,6 +29,7 @@ pub fn create_router(state: AppState) -> Router {
     Router::new()
         .merge(health::router())
         .merge(protected)
+        .nest("/api/v1", intelligence::router())
         .with_state(state)
 }
 

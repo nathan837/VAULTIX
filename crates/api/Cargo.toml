@@ -15,6 +15,8 @@ vaultix-core.workspace = true
 vaultix-blockchain.workspace = true
 vaultix-detection.workspace = true
 vaultix-database.workspace = true
+vaultix-intelligence.workspace = true
+vaultix-networking.workspace = true
 axum.workspace = true
 tokio.workspace = true
 serde.workspace = true
@@ -23,4 +25,10 @@ tracing.workspace = true
 tracing-subscriber.workspace = true
 
 [dev-dependencies]
+vaultix-core.workspace = true
+vaultix-database.workspace = true
+vaultix-intelligence.workspace = true
+vaultix-networking.workspace = true
 reqwest.workspace = true
+serde_json.workspace = true
+tokio.workspace = true

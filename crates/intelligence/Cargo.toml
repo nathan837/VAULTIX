@@ -8,3 +8,10 @@ description = "Threat report signing, verification, and node reputation for Vaul
 
 [dependencies]
 vaultix-core.workspace = true
+vaultix-networking.workspace = true
+vaultix-database.workspace = true
+sqlx.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tokio.workspace = true

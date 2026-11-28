@@ -105,7 +105,13 @@ async fn api_endpoints_and_optional_auth_work_end_to_end() {
         solana_rpc_url: rpc_url.clone(),
         solana_ws_url: "wss://api.devnet.solana.com".to_string(),
         node_id: "test-node-01".to_string(),
+        node_key_file: std::env::temp_dir()
+            .join(format!("vaultix-api-test-{}.key", std::process::id()))
+            .display()
+            .to_string(),
         log_level: "info".to_string(),
+        report_max_age_secs: 86_400,
+        report_max_skew_secs: 300,
     };
 
     let mut intel = ThreatIntelList::new();
@@ -113,7 +119,7 @@ async fn api_endpoints_and_optional_auth_work_end_to_end() {
 
     let rpc = SolanaRpcClient::new(rpc_url).expect("rpc client");
     let detector = DetectionEngine::new(intel);
-    let mut state = AppState::with_services(config, db, rpc, detector);
+    let mut state = AppState::with_services(config, db, rpc, detector).expect("app state");
     state.api_key = Some("secret-test-key".to_string());
 
     let base = spawn_api(state).await;
@@ -129,16 +135,15 @@ async fn api_endpoints_and_optional_auth_work_end_to_end() {
 
     // 2. Protected route without API key returns 401.
     let unauth = http
-        .get(format!("{base}/api/v1/node/status"))
+        .get(format!("{base}/api/v1/threats/ApiTxSig111"))
         .send()
         .await
-        .expect("status request");
+        .expect("unauth threats request");
     assert_eq!(unauth.status(), 401);
 
-    // 3. Protected route with API key returns 200.
+    // 3. Node status route (owned by intelligence router) returns 200.
     let status = http
         .get(format!("{base}/api/v1/node/status"))
-        .header("x-api-key", "secret-test-key")
         .send()
         .await
         .expect("status request");
