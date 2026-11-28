@@ -58,7 +58,8 @@ Dependency flow:
 ## 5. Shared Data Models (`crates/core`)
 
 - **`ThreatReport`**: Shared threat intelligence payload (`id`, `chain`, `subject`, `threat_type`, `severity` `0..=100`, `confidence` `0.0..=1.0`, `evidence`, `reporter_id`, `timestamp`, `signature`).
-  - *Note:* Canonical serialization, schema versioning, expiration, and replay protection must be designed before production use.
+  - *Note:* Canonical serialization, schema versioning, expiration, and replay protection must be designed before production use. Protocol v1 is documented in `crates/networking/PROTOCOL.md`; `reporter_id` must be `ed25519:<hex public key>` and match the signing key.
+- **Report validation policy:** `vaultix-intelligence` verifies signatures via `vaultix-networking` and enforces configurable freshness before storage. Defaults are `VAULTIX_REPORT_MAX_AGE_SECS=86400` and `VAULTIX_REPORT_MAX_SKEW_SECS=300`. Report-ID deduplication is added with persistence.
 - **`TransactionData`**: Normalized Solana transaction (`signature`, `slot`, `success`, `account_addresses`, `program_ids`, `timestamp: Option<i64>`).
 - **`DetectionResult`**: Individual finding from the detection engine (`detection_id`, `threat_category`, `severity`, `confidence`, `description`, `evidence`, `subject`).
 - **`RiskAssessment`**: Aggregated subject risk (`subject`, `risk_score` `0..=100`, `risk_level: RiskLevel`, `reasons`, `assessed_at`). `RiskLevel` variants: `Low`, `Moderate`, `High`, `Critical`.

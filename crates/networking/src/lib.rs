@@ -2,11 +2,21 @@
 //!
 //! **Owner:** Developer 2
 //! **Responsibilities:**
-//! - Manage node cryptographic identity and peer discovery.
+//! - Manage node cryptographic identity and peer configuration.
+//! - Define canonical signing bytes and Ed25519 report authentication.
 //! - Broadcast and receive [`vaultix_core::ThreatReport`] messages between Vaultix nodes.
 //! - Enforce transport and message-level peer authentication.
 
+pub mod identity;
+pub mod protocol;
+
 use vaultix_core::{Result, ThreatReport};
+
+pub use identity::NodeIdentity;
+pub use protocol::{
+    sign_report, verify_report_signature, verify_report_signature_for, verifying_key_from_node_id,
+    SCHEMA_VERSION_V1,
+};
 
 /// Placeholder boundary for peer-to-peer threat report dissemination.
 #[allow(async_fn_in_trait)]
