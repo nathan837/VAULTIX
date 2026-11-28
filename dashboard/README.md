@@ -1,6 +1,8 @@
 # Vaultix Security Monitoring Dashboard
 
 Initial Streamlit dashboard (PRD §5.7 & §8) for interacting with the Vaultix node API.
+The UI uses a dark Solana-inspired theme from `.streamlit/config.toml`, so start
+Streamlit from the repository root.
 
 ## Setup & Run
 
