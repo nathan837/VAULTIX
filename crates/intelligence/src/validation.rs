@@ -76,6 +76,25 @@ impl FreshnessPolicy {
     }
 }
 
+/// A report that passed structural, signature, and freshness validation.
+///
+/// The inner value is private so storage can require this type and thereby
+/// guarantee that no unvalidated report is ever persisted.
+#[derive(Debug, Clone)]
+pub struct ValidatedReport(ThreatReport);
+
+impl ValidatedReport {
+    /// Returns a reference to the validated report payload.
+    pub fn report(&self) -> &ThreatReport {
+        &self.0
+    }
+
+    /// Consumes the wrapper and returns the underlying report.
+    pub fn into_inner(self) -> ThreatReport {
+        self.0
+    }
+}
+
 /// Validates reports before they are stored, forwarded, or used for reputation.
 #[derive(Debug, Clone)]
 pub struct ReportValidator {
@@ -100,14 +119,15 @@ impl ReportValidator {
 
     /// Runs structural validation, signature verification, and freshness checks
     /// against the supplied `now_secs` value for deterministic testing.
-    pub fn validate(&self, report: &ThreatReport, now_secs: i64) -> Result<()> {
+    pub fn validate(&self, report: &ThreatReport, now_secs: i64) -> Result<ValidatedReport> {
         report.validate()?;
         verify_report_signature(report)?;
-        self.freshness.validate_timestamp(report, now_secs)
+        self.freshness.validate_timestamp(report, now_secs)?;
+        Ok(ValidatedReport(report.clone()))
     }
 
     /// Runs [`ReportValidator::validate`] against the current system clock.
-    pub fn validate_now(&self, report: &ThreatReport) -> Result<()> {
+    pub fn validate_now(&self, report: &ThreatReport) -> Result<ValidatedReport> {
         self.validate(report, current_unix_secs()?)
     }
 }
@@ -128,8 +148,8 @@ mod tests {
     use vaultix_networking::{sign_report, NodeIdentity};
 
     use super::{
-        current_unix_secs, FreshnessPolicy, ReportValidator, DEFAULT_REPORT_MAX_AGE_SECS,
-        DEFAULT_REPORT_MAX_SKEW_SECS,
+        current_unix_secs, FreshnessPolicy, ReportValidator, ValidatedReport,
+        DEFAULT_REPORT_MAX_AGE_SECS, DEFAULT_REPORT_MAX_SKEW_SECS,
     };
 
     const NOW: i64 = 1_800_000_000;
@@ -162,6 +182,17 @@ mod tests {
     fn fresh_signed_report_passes_validation() {
         let report = signed_report(NOW);
         assert!(validator().validate(&report, NOW).is_ok());
+    }
+
+    #[test]
+    fn validated_report_exposes_the_original_payload() {
+        let report = signed_report(NOW);
+        let validated: ValidatedReport = validator()
+            .validate(&report, NOW)
+            .expect("validation should succeed");
+
+        assert_eq!(validated.report(), &report);
+        assert_eq!(validated.into_inner(), report);
     }
 
     #[test]
@@ -223,6 +254,7 @@ mod tests {
             solana_rpc_url: "https://api.devnet.solana.com".to_string(),
             solana_ws_url: "wss://api.devnet.solana.com".to_string(),
             node_id: "node-1".to_string(),
+            node_key_file: "keys/node-1.key".to_string(),
             log_level: "info".to_string(),
             report_max_age_secs: 60,
             report_max_skew_secs: 10,

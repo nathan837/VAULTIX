@@ -100,3 +100,44 @@ integration step:
 
 Nonce and explicit `expires_at` fields are deferred to a later protocol version
 because they require a coordinated change to the shared `ThreatReport` model.
+
+## 6. Peer communication (MVP)
+
+Peers are manually configured via `VAULTIX_PEERS`, a comma-separated list of
+`<node_id>=<http(s)://host:port>` entries.
+
+### Submission endpoint
+
+`POST /api/v1/peers/reports`
+
+Request body:
+
+```json
+{
+  "sender_node_id": "ed25519:<hex public key>",
+  "report": { "...signed ThreatReport...": "..." }
+}
+```
+
+Response body:
+
+```json
+{
+  "report_id": "rep-001",
+  "outcome": "accepted"
+}
+```
+
+`outcome` is `accepted` or `duplicate`. The receiving node must:
+
+1. Confirm `sender_node_id` is a configured peer.
+2. Confirm `sender_node_id == report.reporter_id` (no forwarding in MVP).
+3. Verify the report signature with `verify_report_signature_for`.
+4. Run intelligence validation and deduplication before storage.
+
+Transient failures (network errors, HTTP 429, HTTP 5xx) are retried up to three
+times with exponential backoff starting at 100ms. The HTTP client timeout is
+10 seconds. Other 4xx responses are surfaced immediately.
+
+Limitations: no peer discovery, no relay/forwarding, no transport encryption
+beyond optional HTTPS, and no distinct sender signature for forwarded reports.

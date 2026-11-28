@@ -7,12 +7,17 @@
 //! - Enforce configurable freshness before storage.
 //! - Store reports, track provenance and status, and compute node reputation.
 
+pub mod storage;
 pub mod validation;
 
 use vaultix_core::{Result, ThreatReport};
 
+pub use storage::{
+    IngestOutcome, ReportDetails, ReportProvenance, ReportStatus, ReportStore, StoredProvenance,
+};
 pub use validation::{
-    FreshnessPolicy, ReportValidator, DEFAULT_REPORT_MAX_AGE_SECS, DEFAULT_REPORT_MAX_SKEW_SECS,
+    FreshnessPolicy, ReportValidator, ValidatedReport, DEFAULT_REPORT_MAX_AGE_SECS,
+    DEFAULT_REPORT_MAX_SKEW_SECS,
 };
 
 /// Legacy placeholder boundary for report verification.

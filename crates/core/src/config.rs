@@ -19,6 +19,8 @@ pub struct AppConfig {
     pub solana_ws_url: String,
     /// Unique identifier for this Vaultix node instance (display label only).
     pub node_id: String,
+    /// Path to the Ed25519 private key file for this node.
+    pub node_key_file: String,
     /// Log filter directive (e.g., `info` or `info,vaultix=debug`).
     pub log_level: String,
     /// Maximum accepted age of an incoming threat report, in seconds.
@@ -41,6 +43,7 @@ impl AppConfig {
         let solana_rpc_url = read_env_or("SOLANA_RPC_URL", "https://api.devnet.solana.com")?;
         let solana_ws_url = read_env_or("SOLANA_WS_URL", "wss://api.devnet.solana.com")?;
         let node_id = read_env_or("VAULTIX_NODE_ID", "vaultix-node-local-01")?;
+        let node_key_file = read_env_or("VAULTIX_NODE_KEY_FILE", "keys/vaultix-node.key")?;
         let log_level = read_env_or("RUST_LOG", "info,vaultix=debug")?;
         let report_max_age_secs = read_positive_i64_env_or("VAULTIX_REPORT_MAX_AGE_SECS", 86_400)?;
         let report_max_skew_secs = read_positive_i64_env_or("VAULTIX_REPORT_MAX_SKEW_SECS", 300)?;
@@ -52,6 +55,7 @@ impl AppConfig {
             solana_rpc_url,
             solana_ws_url,
             node_id,
+            node_key_file,
             log_level,
             report_max_age_secs,
             report_max_skew_secs,
@@ -114,6 +118,7 @@ mod tests {
             solana_rpc_url: "https://api.devnet.solana.com".to_string(),
             solana_ws_url: "wss://api.devnet.solana.com".to_string(),
             node_id: "node-1".to_string(),
+            node_key_file: "keys/node-1.key".to_string(),
             log_level: "info".to_string(),
             report_max_age_secs: 86_400,
             report_max_skew_secs: 300,
