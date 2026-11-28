@@ -4,6 +4,7 @@ use axum::Router;
 
 use crate::state::AppState;
 
+pub mod assess;
 pub mod health;
 pub mod threats;
 
@@ -11,6 +12,7 @@ pub mod threats;
 pub fn create_router(state: AppState) -> Router {
     Router::new()
         .merge(health::router())
+        .merge(assess::router())
         .merge(threats::router())
         .with_state(state)
 }

@@ -30,7 +30,7 @@ async fn run() -> Result<()> {
 
     let db = Database::initialize(&config.database_url).await?;
     let bind_addr = config.bind_address();
-    let state = AppState::new(config, db);
+    let state = AppState::new(config, db)?;
     let app = build_app(state);
 
     let listener = TcpListener::bind(&bind_addr)

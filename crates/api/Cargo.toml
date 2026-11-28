@@ -12,6 +12,8 @@ path = "src/main.rs"
 
 [dependencies]
 vaultix-core.workspace = true
+vaultix-blockchain.workspace = true
+vaultix-detection.workspace = true
 vaultix-database.workspace = true
 axum.workspace = true
 tokio.workspace = true

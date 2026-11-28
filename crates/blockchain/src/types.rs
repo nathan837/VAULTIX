@@ -164,3 +164,52 @@ pub struct RpcInstruction {
     #[serde(default)]
     pub accounts: Vec<String>,
 }
+
+/// Summary of a historical transaction signature returned by `getSignaturesForAddress`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SignatureInfo {
+    /// Base58-encoded transaction signature.
+    pub signature: String,
+    /// Slot in which the transaction was processed.
+    pub slot: u64,
+    /// `None` when the transaction succeeded, or `Some(Value)` when it failed.
+    pub err: Option<Value>,
+    /// Optional block timestamp (Unix seconds).
+    pub block_time: Option<i64>,
+    /// Optional confirmation status (e.g., `"finalized"`, `"confirmed"`).
+    pub confirmation_status: Option<String>,
+}
+
+/// RPC wrapper `{ context, value }` for account/simulation responses.
+#[derive(Debug, Clone, Deserialize)]
+pub struct RpcContextValue<T> {
+    pub value: T,
+}
+
+/// On-chain account state returned by `getAccountInfo` (`jsonParsed`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountInfo {
+    /// Account balance in lamports.
+    pub lamports: u64,
+    /// Owning Solana program ID.
+    pub owner: String,
+    /// Whether the account contains an executable program.
+    pub executable: bool,
+    /// Account data (parsed JSON object or raw Base64 tuple).
+    pub data: Value,
+}
+
+/// Result returned by `simulateTransaction` for pre-transaction assessment.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SimulationResult {
+    /// `None` if simulation succeeded, or `Some(Value)` if execution failed.
+    pub err: Option<Value>,
+    /// Program log lines emitted during simulation.
+    #[serde(default)]
+    pub logs: Option<Vec<String>>,
+    /// Compute units consumed during simulation, if reported.
+    pub units_consumed: Option<u64>,
+}

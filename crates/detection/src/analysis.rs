@@ -4,10 +4,11 @@
 //! `vaultix-core` until another module genuinely requires it.
 
 use std::collections::HashMap;
+use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 use vaultix_blockchain::{AuthorityChange, SolTransfer, SplTokenTransfer, TokenDelegation};
-use vaultix_core::{DetectionResult, RiskAssessment};
+use vaultix_core::{DetectionResult, Result, RiskAssessment, VaultixError};
 
 /// Internal output of analyzing a single Solana transaction.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -99,4 +100,53 @@ impl ThreatIntelList {
     pub fn get_program(&self, program_id: &str) -> Option<&ThreatIntelEntry> {
         self.malicious_programs.get(program_id)
     }
+
+    /// Loads a [`ThreatIntelList`] from a JSON string containing `malicious_addresses` and `malicious_programs`.
+    pub fn from_json_str(raw: &str) -> Result<Self> {
+        #[derive(Deserialize)]
+        struct ThreatIntelFile {
+            #[serde(default)]
+            malicious_addresses: Vec<ThreatIntelEntry>,
+            #[serde(default)]
+            malicious_programs: Vec<ThreatIntelEntry>,
+        }
+
+        let parsed: ThreatIntelFile = serde_json::from_str(raw)?;
+        let mut list = Self::new();
+        for entry in parsed.malicious_addresses {
+            list.add_malicious_address(entry.address, entry.label, entry.source);
+        }
+        for entry in parsed.malicious_programs {
+            list.add_malicious_program(entry.address, entry.label, entry.source);
+        }
+        Ok(list)
+    }
+
+    /// Loads a [`ThreatIntelList`] from a JSON file on disk.
+    pub fn from_json_file(path: &Path) -> Result<Self> {
+        let content = std::fs::read_to_string(path).map_err(|err| {
+            VaultixError::Configuration(format!(
+                "failed to read threat intel file '{}': {err}",
+                path.display()
+            ))
+        })?;
+        Self::from_json_str(&content)
+    }
+}
+
+/// Internal output of analyzing a Solana wallet's recent activity and account state.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct WalletAnalysis {
+    /// Evaluated wallet or account address.
+    pub address: String,
+    /// Current SOL balance in lamports, if `getAccountInfo` was available.
+    pub lamports: Option<u64>,
+    /// Number of recent signatures inspected.
+    pub recent_tx_count: usize,
+    /// Number of failed transactions among the inspected signatures.
+    pub failed_tx_count: usize,
+    /// Individual rule-based detections triggered across wallet history.
+    pub detections: Vec<DetectionResult>,
+    /// Explainable risk assessment (`0..=100`).
+    pub risk_assessment: RiskAssessment,
 }

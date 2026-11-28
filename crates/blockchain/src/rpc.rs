@@ -4,14 +4,15 @@ use std::collections::BTreeSet;
 use std::time::Duration;
 
 use reqwest::{Client, StatusCode};
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use tracing::{debug, warn};
 use vaultix_core::{Result, TransactionData, VaultixError};
 
 use crate::types::{
-    DecodedInstruction, DecodedTransaction, GetTransactionResult, InnerInstructionGroup,
-    RpcInstruction,
+    AccountInfo, DecodedInstruction, DecodedTransaction, GetTransactionResult,
+    InnerInstructionGroup, RpcContextValue, RpcInstruction, SignatureInfo, SimulationResult,
 };
 
 /// Default HTTP request timeout for Solana JSON-RPC calls.
@@ -90,11 +91,11 @@ impl SolanaRpcClient {
             ));
         }
 
-        let payload = JsonRpcRequest {
-            jsonrpc: "2.0",
-            id: 1,
-            method: "getTransaction",
-            params: json!([
+        debug!(signature = %signature, rpc_url = %self.rpc_url, "requesting Solana transaction");
+
+        self.rpc_call(
+            "getTransaction",
+            json!([
                 signature,
                 {
                     "encoding": "jsonParsed",
@@ -102,9 +103,104 @@ impl SolanaRpcClient {
                     "maxSupportedTransactionVersion": 0
                 }
             ]),
-        };
+        )
+        .await
+    }
 
-        debug!(signature = %signature, rpc_url = %self.rpc_url, "requesting Solana transaction");
+    /// Retrieves recent transaction signatures for `address` (`getSignaturesForAddress`).
+    pub async fn get_signatures_for_address(
+        &self,
+        address: &str,
+        limit: usize,
+    ) -> Result<Vec<SignatureInfo>> {
+        if address.trim().is_empty() {
+            return Err(VaultixError::Validation(
+                "account address must not be empty".to_string(),
+            ));
+        }
+        let capped_limit = limit.clamp(1, 100);
+        debug!(address = %address, limit = capped_limit, "requesting Solana signatures for address");
+
+        let res: Option<Vec<SignatureInfo>> = self
+            .rpc_call(
+                "getSignaturesForAddress",
+                json!([
+                    address,
+                    {
+                        "limit": capped_limit,
+                        "commitment": "confirmed"
+                    }
+                ]),
+            )
+            .await?;
+
+        Ok(res.unwrap_or_default())
+    }
+
+    /// Retrieves on-chain account state (`getAccountInfo` with `jsonParsed` encoding), or `None` if not found.
+    pub async fn get_account_info(&self, address: &str) -> Result<Option<AccountInfo>> {
+        if address.trim().is_empty() {
+            return Err(VaultixError::Validation(
+                "account address must not be empty".to_string(),
+            ));
+        }
+        debug!(address = %address, "requesting Solana account info");
+
+        let res: Option<RpcContextValue<Option<AccountInfo>>> = self
+            .rpc_call(
+                "getAccountInfo",
+                json!([
+                    address,
+                    {
+                        "encoding": "jsonParsed",
+                        "commitment": "confirmed"
+                    }
+                ]),
+            )
+            .await?;
+
+        Ok(res.and_then(|ctx| ctx.value))
+    }
+
+    /// Simulates a serialized Base64 transaction without submitting it (`simulateTransaction`).
+    pub async fn simulate_transaction(&self, encoded_tx_base64: &str) -> Result<SimulationResult> {
+        if encoded_tx_base64.trim().is_empty() {
+            return Err(VaultixError::Validation(
+                "encoded transaction must not be empty".to_string(),
+            ));
+        }
+        debug!("simulating Solana transaction");
+
+        let res: Option<RpcContextValue<SimulationResult>> = self
+            .rpc_call(
+                "simulateTransaction",
+                json!([
+                    encoded_tx_base64,
+                    {
+                        "encoding": "base64",
+                        "commitment": "confirmed"
+                    }
+                ]),
+            )
+            .await?;
+
+        res.map(|ctx| ctx.value).ok_or_else(|| {
+            VaultixError::BlockchainRpc("simulateTransaction returned empty result".to_string())
+        })
+    }
+
+    /// Shared JSON-RPC POST helper handling timeouts, HTTP 429 rate limits, and RPC errors.
+    async fn rpc_call<T: DeserializeOwned>(
+        &self,
+        method: &'static str,
+        params: serde_json::Value,
+    ) -> Result<Option<T>> {
+        let payload = JsonRpcRequest {
+            jsonrpc: "2.0",
+            id: 1,
+            method,
+            params,
+        };
 
         let response = self
             .http
@@ -122,7 +218,7 @@ impl SolanaRpcClient {
 
         let status = response.status();
         if status == StatusCode::TOO_MANY_REQUESTS {
-            warn!(rpc_url = %self.rpc_url, "Solana RPC rate limit (HTTP 429)");
+            warn!(rpc_url = %self.rpc_url, method = %method, "Solana RPC rate limit (HTTP 429)");
             return Err(VaultixError::BlockchainRpc(
                 "Solana RPC rate limit exceeded (HTTP 429)".to_string(),
             ));
@@ -133,10 +229,9 @@ impl SolanaRpcClient {
             )));
         }
 
-        let rpc_response: JsonRpcResponse<GetTransactionResult> =
-            response.json().await.map_err(|err| {
-                VaultixError::Serialization(format!("failed to decode Solana RPC response: {err}"))
-            })?;
+        let rpc_response: JsonRpcResponse<T> = response.json().await.map_err(|err| {
+            VaultixError::Serialization(format!("failed to decode Solana RPC response: {err}"))
+        })?;
 
         if let Some(err) = rpc_response.error {
             return Err(VaultixError::BlockchainRpc(format!(
@@ -453,5 +548,69 @@ mod tests {
             .await
             .expect_err("slow rpc should time out");
         assert!(matches!(err, VaultixError::BlockchainRpc(_)));
+    }
+
+    // Verifies getSignaturesForAddress, getAccountInfo, and simulateTransaction decoding.
+    #[tokio::test]
+    async fn fetches_signatures_account_info_and_simulation() {
+        let sigs_body = r#"{
+            "jsonrpc": "2.0",
+            "id": 1,
+            "result": [
+                { "signature": "sig1", "slot": 100, "err": null, "blockTime": 1700000000, "confirmationStatus": "finalized" },
+                { "signature": "sig2", "slot": 99, "err": { "InstructionError": [0, "Custom"] }, "blockTime": 1699999990 }
+            ]
+        }"#;
+        let sigs_url = spawn_mock_rpc("200 OK", sigs_body, None).await;
+        let sigs_client = SolanaRpcClient::new(sigs_url).expect("client init");
+        let sigs = sigs_client
+            .get_signatures_for_address("Wallet111", 10)
+            .await
+            .expect("signatures should decode");
+        assert_eq!(sigs.len(), 2);
+        assert!(sigs[1].err.is_some());
+
+        let acct_body = r#"{
+            "jsonrpc": "2.0",
+            "id": 1,
+            "result": {
+                "context": { "slot": 100 },
+                "value": {
+                    "lamports": 1500000000,
+                    "owner": "11111111111111111111111111111111",
+                    "executable": false,
+                    "data": ["", "base64"]
+                }
+            }
+        }"#;
+        let acct_url = spawn_mock_rpc("200 OK", acct_body, None).await;
+        let acct_client = SolanaRpcClient::new(acct_url).expect("client init");
+        let acct = acct_client
+            .get_account_info("Wallet111")
+            .await
+            .expect("account info should decode")
+            .expect("account should exist");
+        assert_eq!(acct.lamports, 1_500_000_000);
+
+        let sim_body = r#"{
+            "jsonrpc": "2.0",
+            "id": 1,
+            "result": {
+                "context": { "slot": 100 },
+                "value": {
+                    "err": null,
+                    "logs": ["Program 11111111111111111111111111111111 success"],
+                    "unitsConsumed": 450
+                }
+            }
+        }"#;
+        let sim_url = spawn_mock_rpc("200 OK", sim_body, None).await;
+        let sim_client = SolanaRpcClient::new(sim_url).expect("client init");
+        let sim = sim_client
+            .simulate_transaction("AQAAAAAAAA==")
+            .await
+            .expect("simulation should decode");
+        assert!(sim.err.is_none());
+        assert_eq!(sim.units_consumed, Some(450));
     }
 }

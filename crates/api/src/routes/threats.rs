@@ -1,31 +1,48 @@
-//! Placeholder routes for future threat intelligence and risk endpoints.
+//! Threat intelligence query endpoints.
 
+use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::routing::get;
 use axum::{Json, Router};
 use serde::Serialize;
+use vaultix_core::{ThreatReport, VaultixError};
+use vaultix_database::repositories::{SqliteThreatReportRepository, ThreatReportRepository};
 
 use crate::state::AppState;
+use crate::ApiError;
 
-/// Structured placeholder response for unimplemented threat endpoints.
+/// Response payload for `GET /api/v1/threats/{address}`.
 #[derive(Debug, Serialize)]
-struct PlaceholderResponse {
-    error: &'static str,
-    message: &'static str,
+pub struct ThreatsByAddressResponse {
+    /// Queried subject address or transaction signature.
+    pub address: String,
+    /// Stored threat reports matching `address`.
+    pub reports: Vec<ThreatReport>,
 }
 
-/// Registers placeholder threat routes on the API router.
+/// Registers threat query routes on the API router.
 pub fn router() -> Router<AppState> {
-    Router::new().route("/threats", get(threats_placeholder))
+    Router::new().route("/api/v1/threats/:address", get(get_threats_by_address))
 }
 
-/// Placeholder handler for `GET /threats` until threat endpoints are implemented.
-async fn threats_placeholder() -> (StatusCode, Json<PlaceholderResponse>) {
-    (
-        StatusCode::NOT_IMPLEMENTED,
-        Json(PlaceholderResponse {
-            error: "not_implemented",
-            message: "threat endpoints are not yet implemented",
+/// Handles `GET /api/v1/threats/:address` by querying local SQLite threat reports.
+async fn get_threats_by_address(
+    State(state): State<AppState>,
+    Path(address): Path<String>,
+) -> std::result::Result<(StatusCode, Json<ThreatsByAddressResponse>), ApiError> {
+    let trimmed = address.trim();
+    if trimmed.is_empty() {
+        return Err(VaultixError::Validation("address must not be empty".to_string()).into());
+    }
+
+    let repo = SqliteThreatReportRepository::new(state.db.pool().clone());
+    let reports = repo.find_by_subject(trimmed).await?;
+
+    Ok((
+        StatusCode::OK,
+        Json(ThreatsByAddressResponse {
+            address: trimmed.to_string(),
+            reports,
         }),
-    )
+    ))
 }

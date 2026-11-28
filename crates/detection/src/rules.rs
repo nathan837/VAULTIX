@@ -4,7 +4,8 @@ use std::collections::HashMap;
 
 use serde_json::json;
 use vaultix_blockchain::{
-    AuthorityChange, DecodedTransaction, SolTransfer, SplTokenTransfer, TokenDelegation,
+    AuthorityChange, DecodedTransaction, SignatureInfo, SolTransfer, SplTokenTransfer,
+    TokenDelegation,
 };
 use vaultix_core::{DetectionResult, ThreatEvidence};
 
@@ -280,6 +281,79 @@ pub fn detect_drain_patterns(
                 detected_at: now,
             });
         }
+    }
+
+    detections
+}
+
+/// Runs Priority 4 rules: unusual wallet transaction behavior (repeated failures and bursts).
+///
+/// These heuristics are behavioral indicators only and must not be treated as proof of fraud.
+pub fn detect_unusual_behavior(
+    address: &str,
+    signatures: &[SignatureInfo],
+    now: i64,
+) -> Vec<DetectionResult> {
+    let mut detections = Vec::new();
+
+    let failed_count = signatures.iter().filter(|s| s.err.is_some()).count();
+    if failed_count >= 3 {
+        let reason = format!(
+            "Wallet {address} has {failed_count} failed transactions in recent history ({} inspected)",
+            signatures.len()
+        );
+        detections.push(DetectionResult {
+            detection_id: format!("p4-fail-{address}"),
+            threat_category: "repeated_failed_transactions".to_string(),
+            severity: 40,
+            confidence: 0.55,
+            description: reason.clone(),
+            evidence: vec![ThreatEvidence {
+                evidence_type: "repeated_failed_transactions".to_string(),
+                description: reason,
+                subject: address.to_string(),
+                supporting_data: Some(json!({
+                    "failed_count": failed_count,
+                    "inspected_count": signatures.len(),
+                })),
+                observed_at: now,
+                source: "vaultix-detection".to_string(),
+            }],
+            subject: address.to_string(),
+            detected_at: now,
+        });
+    }
+
+    // Check for >= 10 transactions occurring within a 60-second window.
+    let mut timestamps: Vec<i64> = signatures.iter().filter_map(|s| s.block_time).collect();
+    timestamps.sort_unstable();
+    let has_burst = timestamps
+        .windows(10)
+        .any(|win| win.last().unwrap_or(&0) - win.first().unwrap_or(&0) <= 60);
+
+    if has_burst {
+        let reason =
+            format!("Wallet {address} executed 10+ transactions within a 60-second window");
+        detections.push(DetectionResult {
+            detection_id: format!("p4-burst-{address}"),
+            threat_category: "unusual_transaction_frequency".to_string(),
+            severity: 35,
+            confidence: 0.50,
+            description: reason.clone(),
+            evidence: vec![ThreatEvidence {
+                evidence_type: "transaction_frequency_burst".to_string(),
+                description: reason,
+                subject: address.to_string(),
+                supporting_data: Some(json!({
+                    "window_seconds": 60,
+                    "min_tx_in_window": 10,
+                })),
+                observed_at: now,
+                source: "vaultix-detection".to_string(),
+            }],
+            subject: address.to_string(),
+            detected_at: now,
+        });
     }
 
     detections

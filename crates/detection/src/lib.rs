@@ -12,15 +12,19 @@ pub mod report;
 pub mod rules;
 pub mod scoring;
 
-pub use analysis::{ThreatIntelEntry, ThreatIntelList, TransactionAnalysis};
+pub use analysis::{ThreatIntelEntry, ThreatIntelList, TransactionAnalysis, WalletAnalysis};
 pub use report::build_threat_report;
 pub use scoring::score_detections;
 
+use serde_json::json;
 use vaultix_blockchain::{
     extract_authority_changes, extract_sol_transfers, extract_spl_transfers,
-    extract_token_delegations, DecodedTransaction,
+    extract_token_delegations, AccountInfo, DecodedTransaction, SignatureInfo,
 };
-use vaultix_core::{DetectionResult, Result, RiskAssessment, ThreatReport, TransactionData};
+use vaultix_core::{
+    DetectionResult, Result, RiskAssessment, ThreatEvidence, ThreatReport, TransactionData,
+    VaultixError,
+};
 
 /// Boundary trait for transaction fraud analysis and risk scoring.
 #[allow(async_fn_in_trait)]
@@ -111,6 +115,68 @@ impl DetectionEngine {
         min_severity: u8,
     ) -> Result<Option<ThreatReport>> {
         build_threat_report(analysis, reporter_id, report_id, min_severity)
+    }
+
+    /// Evaluates a Solana wallet's recent signature history, decoded transactions,
+    /// and optional account info into an explainable [`WalletAnalysis`].
+    pub fn analyze_wallet_history(
+        &self,
+        address: &str,
+        signatures: &[SignatureInfo],
+        decoded_txs: &[DecodedTransaction],
+        account_info: Option<&AccountInfo>,
+        now: i64,
+    ) -> Result<WalletAnalysis> {
+        if address.trim().is_empty() {
+            return Err(VaultixError::Validation(
+                "wallet address must not be empty".to_string(),
+            ));
+        }
+
+        let mut detections = Vec::new();
+
+        if let Some(entry) = self.intel.get_address(address) {
+            detections.push(DetectionResult {
+                detection_id: format!("p1-wallet-{address}"),
+                threat_category: "known_malicious_address".to_string(),
+                severity: 90,
+                confidence: 0.90,
+                description: format!("Wallet {address} matched threat list ({})", entry.label),
+                evidence: vec![ThreatEvidence {
+                    evidence_type: "known_malicious_address".to_string(),
+                    description: format!("Wallet {address} matched threat list"),
+                    subject: address.to_string(),
+                    supporting_data: Some(json!({ "label": entry.label })),
+                    observed_at: now,
+                    source: entry.source.clone(),
+                }],
+                subject: address.to_string(),
+                detected_at: now,
+            });
+        }
+
+        for decoded in decoded_txs {
+            let tx_analysis = self.analyze_decoded_transaction(decoded, now)?;
+            detections.extend(tx_analysis.detections);
+        }
+
+        detections.extend(rules::detect_unusual_behavior(address, signatures, now));
+
+        for det in &detections {
+            det.validate()?;
+        }
+
+        let failed_tx_count = signatures.iter().filter(|s| s.err.is_some()).count();
+        let risk_assessment = score_detections(address, &detections, now)?;
+
+        Ok(WalletAnalysis {
+            address: address.to_string(),
+            lamports: account_info.map(|a| a.lamports),
+            recent_tx_count: signatures.len(),
+            failed_tx_count,
+            detections,
+            risk_assessment,
+        })
     }
 }
 
@@ -258,5 +324,54 @@ mod tests {
             .expect("report should be emitted");
         assert_eq!(report.chain, "solana");
         assert!(!report.evidence.is_empty());
+    }
+
+    // Verifies ThreatIntelList JSON loading and Priority 4 wallet failure heuristic.
+    #[test]
+    fn loads_json_intel_and_analyzes_wallet_history() {
+        let json_intel = r#"{
+            "malicious_addresses": [
+                { "address": "FlaggedWallet", "label": "scam", "source": "curated-json" }
+            ],
+            "malicious_programs": []
+        }"#;
+        let intel = ThreatIntelList::from_json_str(json_intel).expect("json intel should parse");
+        let engine = DetectionEngine::new(intel);
+
+        let sigs = vec![
+            vaultix_blockchain::SignatureInfo {
+                signature: "s1".to_string(),
+                slot: 1,
+                err: Some(json!("Err")),
+                block_time: Some(100),
+                confirmation_status: None,
+            },
+            vaultix_blockchain::SignatureInfo {
+                signature: "s2".to_string(),
+                slot: 2,
+                err: Some(json!("Err")),
+                block_time: Some(105),
+                confirmation_status: None,
+            },
+            vaultix_blockchain::SignatureInfo {
+                signature: "s3".to_string(),
+                slot: 3,
+                err: Some(json!("Err")),
+                block_time: Some(110),
+                confirmation_status: None,
+            },
+        ];
+
+        let wallet = engine
+            .analyze_wallet_history("CleanWallet", &sigs, &[], None, 1_700_000_000)
+            .expect("wallet analysis should succeed");
+        assert_eq!(wallet.failed_tx_count, 3);
+        assert_eq!(wallet.detections.len(), 1);
+        assert_eq!(wallet.risk_assessment.risk_level, RiskLevel::Low);
+
+        let flagged = engine
+            .analyze_wallet_history("FlaggedWallet", &[], &[], None, 1_700_000_000)
+            .expect("flagged wallet analysis should succeed");
+        assert_eq!(flagged.risk_assessment.risk_level, RiskLevel::Critical);
     }
 }

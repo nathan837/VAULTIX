@@ -9,10 +9,10 @@ use crate::types::{DecodedInstruction, DecodedTransaction};
 pub const SYSTEM_PROGRAM_ID: &str = "11111111111111111111111111111111";
 
 /// Canonical original SPL Token Program ID.
-///
-/// Note: Token-2022 (`TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb`) is documented
-/// as a future extension and is not parsed by this MVP extractor.
 pub const SPL_TOKEN_PROGRAM_ID: &str = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
+
+/// Canonical SPL Token-2022 (Token Extensions) Program ID.
+pub const TOKEN_2022_PROGRAM_ID: &str = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
 
 /// Extracted native SOL transfer instruction.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -106,9 +106,13 @@ fn parse_sol_transfer(ix: &DecodedInstruction, is_inner: bool) -> Option<SolTran
     })
 }
 
-/// Attempts to parse a single `jsonParsed` SPL Token `transfer` or `transferChecked` instruction.
+/// Attempts to parse a single `jsonParsed` SPL Token or Token-2022 `transfer` / `transferChecked` instruction.
 fn parse_spl_transfer(ix: &DecodedInstruction, is_inner: bool) -> Option<SplTokenTransfer> {
-    if ix.program_id != SPL_TOKEN_PROGRAM_ID && ix.program.as_deref() != Some("spl-token") {
+    if ix.program_id != SPL_TOKEN_PROGRAM_ID
+        && ix.program_id != TOKEN_2022_PROGRAM_ID
+        && ix.program.as_deref() != Some("spl-token")
+        && ix.program.as_deref() != Some("spl-token-2022")
+    {
         return None;
     }
     let parsed = ix.parsed.as_ref()?;

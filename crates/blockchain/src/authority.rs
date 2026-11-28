@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::transfers::SPL_TOKEN_PROGRAM_ID;
+use crate::transfers::{SPL_TOKEN_PROGRAM_ID, TOKEN_2022_PROGRAM_ID};
 use crate::types::{DecodedInstruction, DecodedTransaction};
 
 /// Extracted SPL Token `setAuthority` instruction.
@@ -74,9 +74,13 @@ pub fn extract_token_delegations(tx: &DecodedTransaction) -> Vec<TokenDelegation
     delegations
 }
 
-/// Attempts to parse a single `jsonParsed` SPL Token `setAuthority` instruction.
+/// Attempts to parse a single `jsonParsed` SPL Token or Token-2022 `setAuthority` instruction.
 fn parse_authority_change(ix: &DecodedInstruction, is_inner: bool) -> Option<AuthorityChange> {
-    if ix.program_id != SPL_TOKEN_PROGRAM_ID && ix.program.as_deref() != Some("spl-token") {
+    if ix.program_id != SPL_TOKEN_PROGRAM_ID
+        && ix.program_id != TOKEN_2022_PROGRAM_ID
+        && ix.program.as_deref() != Some("spl-token")
+        && ix.program.as_deref() != Some("spl-token-2022")
+    {
         return None;
     }
     let parsed = ix.parsed.as_ref()?;
@@ -99,9 +103,13 @@ fn parse_authority_change(ix: &DecodedInstruction, is_inner: bool) -> Option<Aut
     })
 }
 
-/// Attempts to parse a single `jsonParsed` SPL Token `approve` or `approveChecked` instruction.
+/// Attempts to parse a single `jsonParsed` SPL Token or Token-2022 `approve` / `approveChecked` instruction.
 fn parse_delegation(ix: &DecodedInstruction, is_inner: bool) -> Option<TokenDelegation> {
-    if ix.program_id != SPL_TOKEN_PROGRAM_ID && ix.program.as_deref() != Some("spl-token") {
+    if ix.program_id != SPL_TOKEN_PROGRAM_ID
+        && ix.program_id != TOKEN_2022_PROGRAM_ID
+        && ix.program.as_deref() != Some("spl-token")
+        && ix.program.as_deref() != Some("spl-token-2022")
+    {
         return None;
     }
     let parsed = ix.parsed.as_ref()?;

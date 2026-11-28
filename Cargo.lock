@@ -2099,8 +2099,10 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
+ "vaultix-blockchain",
  "vaultix-core",
  "vaultix-database",
+ "vaultix-detection",
 ]
 
 [[package]]
@@ -2128,6 +2130,7 @@ dependencies = [
 name = "vaultix-database"
 version = "0.1.0"
 dependencies = [
+ "serde_json",
  "sqlx",
  "tokio",
  "tracing",

@@ -23,11 +23,11 @@ pub use authority::{
 pub use rpc::{normalize_transaction, SolanaRpcClient};
 pub use transfers::{
     extract_sol_transfers, extract_spl_transfers, SolTransfer, SplTokenTransfer,
-    SPL_TOKEN_PROGRAM_ID, SYSTEM_PROGRAM_ID,
+    SPL_TOKEN_PROGRAM_ID, SYSTEM_PROGRAM_ID, TOKEN_2022_PROGRAM_ID,
 };
 pub use types::{
-    DecodedInstruction, DecodedTransaction, GetTransactionResult, InnerInstructionGroup,
-    TransactionVersion,
+    AccountInfo, DecodedInstruction, DecodedTransaction, GetTransactionResult,
+    InnerInstructionGroup, SignatureInfo, SimulationResult, TransactionVersion,
 };
 
 use vaultix_core::{Result, TransactionData, VaultixError};
