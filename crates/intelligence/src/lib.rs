@@ -13,11 +13,13 @@ pub mod validation;
 use vaultix_core::{Result, ThreatReport};
 
 pub use storage::{
-    IngestOutcome, ReportDetails, ReportProvenance, ReportStatus, ReportStore, StoredProvenance,
+    IngestOutcome, NodeReputation, ObservationOutcome, ReportDetails, ReportProvenance,
+    ReportStatus, ReportStore, StoredObservation, StoredProvenance,
 };
 pub use validation::{
-    current_unix_secs, FreshnessPolicy, ReportValidator, ValidatedReport,
-    DEFAULT_REPORT_MAX_AGE_SECS, DEFAULT_REPORT_MAX_SKEW_SECS,
+    current_unix_secs, FreshnessPolicy, ObservationValidator, ReportValidator,
+    ValidatedObservation, ValidatedReport, DEFAULT_REPORT_MAX_AGE_SECS,
+    DEFAULT_REPORT_MAX_SKEW_SECS,
 };
 
 /// Legacy placeholder boundary for report verification.

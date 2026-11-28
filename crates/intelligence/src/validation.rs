@@ -8,7 +8,7 @@
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use vaultix_core::{AppConfig, Result, ThreatReport, VaultixError};
-use vaultix_networking::verify_report_signature;
+use vaultix_networking::{verify_observation_signature, verify_report_signature, Observation};
 
 /// Default maximum accepted age of an incoming report (24 hours).
 pub const DEFAULT_REPORT_MAX_AGE_SECS: i64 = 86_400;
@@ -51,23 +51,35 @@ impl FreshnessPolicy {
 
     /// Checks that `report.timestamp` is within this policy at time `now_secs`.
     pub fn validate_timestamp(&self, report: &ThreatReport, now_secs: i64) -> Result<()> {
-        let future_delta = report
-            .timestamp
+        self.validate_timestamp_secs(report.timestamp, now_secs, "report")
+    }
+
+    /// Checks a generic signed-payload timestamp against this policy.
+    ///
+    /// `label` is used only in error messages so reports and observations can
+    /// share the same deterministic freshness rule without duplicating it.
+    pub fn validate_timestamp_secs(
+        &self,
+        timestamp: i64,
+        now_secs: i64,
+        label: &str,
+    ) -> Result<()> {
+        let future_delta = timestamp
             .checked_sub(now_secs)
-            .ok_or_else(|| VaultixError::Validation("report timestamp overflows".to_string()))?;
+            .ok_or_else(|| VaultixError::Validation(format!("{label} timestamp overflows")))?;
         if future_delta > self.max_clock_skew_secs {
             return Err(VaultixError::Validation(format!(
-                "report timestamp is {future_delta}s in the future; allowed skew is {}s",
+                "{label} timestamp is {future_delta}s in the future; allowed skew is {}s",
                 self.max_clock_skew_secs
             )));
         }
 
         let age_secs = now_secs
-            .checked_sub(report.timestamp)
-            .ok_or_else(|| VaultixError::Validation("report timestamp overflows".to_string()))?;
+            .checked_sub(timestamp)
+            .ok_or_else(|| VaultixError::Validation(format!("{label} timestamp overflows")))?;
         if age_secs > self.max_age_secs {
             return Err(VaultixError::Validation(format!(
-                "report timestamp is {age_secs}s old; maximum accepted age is {}s",
+                "{label} timestamp is {age_secs}s old; maximum accepted age is {}s",
                 self.max_age_secs
             )));
         }
@@ -91,6 +103,25 @@ impl ValidatedReport {
 
     /// Consumes the wrapper and returns the underlying report.
     pub fn into_inner(self) -> ThreatReport {
+        self.0
+    }
+}
+
+/// An observation that passed signature and freshness validation.
+///
+/// Storage accepts this type so unsigned or stale observations cannot affect
+/// report status or node reputation.
+#[derive(Debug, Clone)]
+pub struct ValidatedObservation(Observation);
+
+impl ValidatedObservation {
+    /// Returns a reference to the validated observation payload.
+    pub fn observation(&self) -> &Observation {
+        &self.0
+    }
+
+    /// Consumes the wrapper and returns the underlying observation.
+    pub fn into_inner(self) -> Observation {
         self.0
     }
 }
@@ -132,6 +163,46 @@ impl ReportValidator {
     }
 }
 
+/// Validates signed independent observations before they affect reputation.
+#[derive(Debug, Clone)]
+pub struct ObservationValidator {
+    freshness: FreshnessPolicy,
+}
+
+impl ObservationValidator {
+    /// Creates an observation validator using an explicit freshness policy.
+    pub fn new(freshness: FreshnessPolicy) -> Self {
+        Self { freshness }
+    }
+
+    /// Builds an observation validator from shared node configuration.
+    pub fn from_config(config: &AppConfig) -> Result<Self> {
+        Ok(Self::new(FreshnessPolicy::from_config(config)?))
+    }
+
+    /// Returns the configured freshness policy.
+    pub fn freshness(&self) -> &FreshnessPolicy {
+        &self.freshness
+    }
+
+    /// Verifies the observation signature and checks its timestamp.
+    pub fn validate(
+        &self,
+        observation: &Observation,
+        now_secs: i64,
+    ) -> Result<ValidatedObservation> {
+        verify_observation_signature(observation)?;
+        self.freshness
+            .validate_timestamp_secs(observation.created_at, now_secs, "observation")?;
+        Ok(ValidatedObservation(observation.clone()))
+    }
+
+    /// Runs [`ObservationValidator::validate`] against the current system clock.
+    pub fn validate_now(&self, observation: &Observation) -> Result<ValidatedObservation> {
+        self.validate(observation, current_unix_secs()?)
+    }
+}
+
 /// Returns the current Unix time in seconds as a signed integer.
 pub fn current_unix_secs() -> Result<i64> {
     let duration = SystemTime::now()
@@ -145,10 +216,12 @@ pub fn current_unix_secs() -> Result<i64> {
 #[cfg(test)]
 mod tests {
     use vaultix_core::{AppConfig, ThreatReport};
-    use vaultix_networking::{sign_report, NodeIdentity};
+    use vaultix_networking::{
+        new_observation, sign_observation, sign_report, NodeIdentity, ObservationKind,
+    };
 
     use super::{
-        current_unix_secs, FreshnessPolicy, ReportValidator, ValidatedReport,
+        current_unix_secs, FreshnessPolicy, ObservationValidator, ReportValidator, ValidatedReport,
         DEFAULT_REPORT_MAX_AGE_SECS, DEFAULT_REPORT_MAX_SKEW_SECS,
     };
 
@@ -271,5 +344,48 @@ mod tests {
         let now = current_unix_secs().expect("system clock should be valid");
         let report = signed_report(now);
         assert!(validator().validate_now(&report).is_ok());
+    }
+
+    fn signed_observation(created_at: i64) -> vaultix_networking::Observation {
+        let identity = NodeIdentity::generate();
+        let unsigned = new_observation(
+            "rep-validate-002",
+            "observer-label",
+            ObservationKind::Confirm,
+            vec!["independent check".to_string()],
+            created_at,
+        );
+        sign_observation(&identity, &unsigned).expect("fixture signing should succeed")
+    }
+
+    #[test]
+    fn observation_validator_accepts_fresh_signed_observations() {
+        let validator = ObservationValidator::new(
+            FreshnessPolicy::new(DEFAULT_REPORT_MAX_AGE_SECS, DEFAULT_REPORT_MAX_SKEW_SECS)
+                .expect("policy should build"),
+        );
+        let observation = signed_observation(NOW);
+        let validated = validator
+            .validate(&observation, NOW)
+            .expect("observation should validate");
+        assert_eq!(validated.observation(), &observation);
+    }
+
+    #[test]
+    fn observation_validator_rejects_stale_and_unsigned_observations() {
+        let validator = ObservationValidator::new(
+            FreshnessPolicy::new(DEFAULT_REPORT_MAX_AGE_SECS, DEFAULT_REPORT_MAX_SKEW_SECS)
+                .expect("policy should build"),
+        );
+        assert!(validator
+            .validate(
+                &signed_observation(NOW - DEFAULT_REPORT_MAX_AGE_SECS - 1),
+                NOW
+            )
+            .is_err());
+
+        let mut unsigned = signed_observation(NOW);
+        unsigned.signature = None;
+        assert!(validator.validate(&unsigned, NOW).is_err());
     }
 }

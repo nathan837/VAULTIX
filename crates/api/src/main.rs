@@ -8,7 +8,7 @@ use vaultix_api::state::AppState;
 use vaultix_api::{build_app, init_tracing};
 use vaultix_core::{AppConfig, Result, VaultixError};
 use vaultix_database::Database;
-use vaultix_intelligence::{ReportStore, ReportValidator};
+use vaultix_intelligence::{ObservationValidator, ReportStore, ReportValidator};
 use vaultix_networking::{NodeIdentity, PeerRegistry};
 
 /// Process entry point that delegates to [`run`] and reports fatal startup errors cleanly.
@@ -35,11 +35,20 @@ async fn run() -> Result<()> {
 
     let db = Database::initialize(&config.database_url).await?;
     let validator = ReportValidator::from_config(&config)?;
+    let observation_validator = ObservationValidator::from_config(&config)?;
     let store = ReportStore::new(db.clone());
     let peers = PeerRegistry::from_env()?;
     info!(peers = peers.all().len(), "loaded peer configuration");
 
-    let state = AppState::new(config, db, identity, validator, store, peers)?;
+    let state = AppState::new(
+        config,
+        db,
+        identity,
+        validator,
+        observation_validator,
+        store,
+        peers,
+    )?;
     let bind_addr = state.config.bind_address();
     let app = build_app(state);
 

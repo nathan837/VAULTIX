@@ -40,7 +40,7 @@ use crate::identity::NodeIdentity;
 /// Schema version implemented by this module.
 pub const SCHEMA_VERSION_V1: u16 = 1;
 /// Version tag used in the signature wire envelope.
-const SIGNATURE_TAG_V1: &str = "v1";
+pub(crate) const SIGNATURE_TAG_V1: &str = "v1";
 /// Length of a raw Ed25519 signature in bytes.
 const SIGNATURE_LEN: usize = 64;
 /// Length of a raw Ed25519 public key in bytes.
@@ -67,9 +67,9 @@ struct SignedPayloadV1<'a> {
 
 /// Parsed signature envelope containing its schema version and raw signature.
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct SignatureEnvelope {
-    version: u16,
-    signature: Signature,
+pub(crate) struct SignatureEnvelope {
+    pub(crate) version: u16,
+    pub(crate) signature: Signature,
 }
 
 /// Builds the domain-separated canonical byte string for a schema version.
@@ -100,12 +100,12 @@ fn canonical_bytes(report: &vaultix_core::ThreatReport, schema_version: u16) -> 
 }
 
 /// Encodes a raw signature into the versioned wire format.
-fn format_signature(version: u16, signature: &Signature) -> String {
+pub(crate) fn format_signature(version: u16, signature: &Signature) -> String {
     format!("v{version}:{}", hex::encode(signature.to_bytes()))
 }
 
 /// Parses and validates a versioned signature envelope.
-fn parse_signature(raw: &str) -> Result<SignatureEnvelope> {
+pub(crate) fn parse_signature(raw: &str) -> Result<SignatureEnvelope> {
     let (tag, encoded) = raw.split_once(':').ok_or_else(|| {
         VaultixError::Authentication(
             "signature must use the format <version>:<hex signature>".to_string(),

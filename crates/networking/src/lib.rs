@@ -8,12 +8,18 @@
 //! - Enforce transport and message-level peer authentication.
 
 pub mod identity;
+pub mod observation;
 pub mod peer;
 pub mod protocol;
 
 use vaultix_core::{Result, ThreatReport};
 
 pub use identity::NodeIdentity;
+pub use observation::{
+    new_observation, sign_observation, validate_observation_submission,
+    verify_observation_signature, verify_observation_signature_for, Observation, ObservationAck,
+    ObservationKind, ObservationSubmission, OBSERVATION_SUBMIT_PATH,
+};
 pub use peer::{
     parse_peers, validate_submission, Peer, PeerClient, PeerRegistry, ReportSubmission,
     SubmissionAck, SubmissionOutcome, PEERS_ENV_VAR, SUBMIT_PATH,

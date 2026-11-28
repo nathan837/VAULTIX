@@ -2,7 +2,7 @@
 
 use vaultix_core::AppConfig;
 use vaultix_database::Database;
-use vaultix_intelligence::{ReportStore, ReportValidator};
+use vaultix_intelligence::{ObservationValidator, ReportStore, ReportValidator};
 use vaultix_networking::{NodeIdentity, PeerClient, PeerRegistry};
 
 /// Thread-safe, cheaply cloneable state shared across all HTTP handlers.
@@ -16,6 +16,8 @@ pub struct AppState {
     pub identity: NodeIdentity,
     /// Incoming report validator (signature, structure, freshness).
     pub validator: ReportValidator,
+    /// Incoming observation validator (signature and freshness).
+    pub observation_validator: ObservationValidator,
     /// Validated report persistence and provenance store.
     pub store: ReportStore,
     /// Manually configured peers.
@@ -32,6 +34,7 @@ impl AppState {
         db: Database,
         identity: NodeIdentity,
         validator: ReportValidator,
+        observation_validator: ObservationValidator,
         store: ReportStore,
         peers: PeerRegistry,
     ) -> vaultix_core::Result<Self> {
@@ -41,6 +44,7 @@ impl AppState {
             db,
             identity,
             validator,
+            observation_validator,
             store,
             peers,
             peer_client,

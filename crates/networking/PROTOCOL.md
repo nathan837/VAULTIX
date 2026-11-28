@@ -90,8 +90,7 @@ must enforce the following before storing a report:
 - Reject `timestamp < now - max_age`.
 - Reject any report whose `id` has already been seen (deduplication).
 
-Planned MVP defaults, to be exposed as configuration in the intelligence
-integration step:
+MVP defaults, exposed through shared configuration:
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
@@ -141,3 +140,71 @@ times with exponential backoff starting at 100ms. The HTTP client timeout is
 
 Limitations: no peer discovery, no relay/forwarding, no transport encryption
 beyond optional HTTPS, and no distinct sender signature for forwarded reports.
+
+## 7. Independent observations
+
+Confirmations and disputes are signed by the observing node, not merely copied
+along with a report. Canonical bytes are:
+
+```text
+b"vaultix-observation-v1\0" || compact_json({
+  schema_version: 1,
+  report_id, observer_node_id, kind, evidence, created_at
+})
+```
+
+`kind` is `confirm` or `dispute`; `signature` is excluded and uses the same
+`v1:<hex>` envelope as report signatures. The observer node ID is forced to the
+signing identity and must match the key that verifies the signature.
+
+Observations are keyed by `(report_id, observer_node_id)` so repeated delivery
+or forwarding cannot create additional independent votes. The report author is
+never eligible to observe its own report.
+
+### Observation submission endpoint
+
+`POST /api/v1/peers/observations`
+
+```json
+{
+  "sender_node_id": "ed25519:<hex public key>",
+  "observation": {
+    "report_id": "rep-001",
+    "observer_node_id": "ed25519:<hex public key>",
+    "kind": "confirm",
+    "evidence": ["independent recheck"],
+    "created_at": 1800000001,
+    "signature": "v1:<128 hex chars>"
+  }
+}
+```
+
+The receiver requires `sender_node_id` to be a configured peer and equal to
+`observation.observer_node_id`, verifies the observation signature, and checks
+the same freshness window used for reports. The response is:
+
+```json
+{
+  "report_id": "rep-001",
+  "observer_node_id": "ed25519:<hex public key>",
+  "kind": "confirm",
+  "status": "confirmed",
+  "replaced_previous": false
+}
+```
+
+### Status and reputation policy
+
+Each observation is weighted by the observer's last persisted reputation score,
+clamped to `[0.25, 4.0]`. The corroboration threshold is
+`2.0 / clamp(reporter_score, 0.5, 2.0)`. A report becomes:
+
+- `disputed` when dispute weight meets the threshold and is at least twice the
+  confirm weight;
+- `confirmed` when confirm weight meets the threshold and is at least three
+  times the dispute weight;
+- `pending` otherwise.
+
+`rejected` is terminal. Reputation scores are bounded to `[0.0, 2.0]` and are
+recomputed from reports, derived observation correctness, and recorded duplicate
+deliveries. This is deterministic but deliberately not a naive majority vote.

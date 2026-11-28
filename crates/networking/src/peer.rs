@@ -23,9 +23,10 @@ use std::env;
 use std::time::Duration;
 
 use reqwest::{Client, StatusCode, Url};
-use serde::{Deserialize, Serialize};
+use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use vaultix_core::{Result, ThreatReport, VaultixError};
 
+use crate::observation::{ObservationAck, ObservationSubmission, OBSERVATION_SUBMIT_PATH};
 use crate::protocol::verify_report_signature_for;
 use crate::verifying_key_from_node_id;
 
@@ -71,6 +72,11 @@ impl Peer {
     /// Returns the full URL for report submission to this peer.
     pub fn submit_url(&self) -> String {
         format!("{}{}", self.base_url, SUBMIT_PATH)
+    }
+
+    /// Returns the full URL for observation submission to this peer.
+    pub fn observation_submit_url(&self) -> String {
+        format!("{}{}", self.base_url, OBSERVATION_SUBMIT_PATH)
     }
 }
 
@@ -232,15 +238,33 @@ impl PeerClient {
         peer: &Peer,
         submission: &ReportSubmission,
     ) -> Result<SubmissionAck> {
-        let url = peer.submit_url();
+        self.send_json(&peer.submit_url(), peer, submission).await
+    }
+
+    /// Sends a signed independent observation to `peer`, retrying transient failures.
+    pub async fn send_observation(
+        &self,
+        peer: &Peer,
+        submission: &ObservationSubmission,
+    ) -> Result<ObservationAck> {
+        self.send_json(&peer.observation_submit_url(), peer, submission)
+            .await
+    }
+
+    /// Posts one JSON body with the shared retry and error-mapping policy.
+    async fn send_json<T, R>(&self, url: &str, peer: &Peer, body: &T) -> Result<R>
+    where
+        T: Serialize + ?Sized,
+        R: DeserializeOwned,
+    {
         let mut last_error = None;
 
         for attempt in 1..=self.max_attempts {
-            match self.http.post(&url).json(submission).send().await {
+            match self.http.post(url).json(body).send().await {
                 Ok(response) => {
                     let status = response.status();
                     if status.is_success() {
-                        return response.json::<SubmissionAck>().await.map_err(|err| {
+                        return response.json::<R>().await.map_err(|err| {
                             VaultixError::Serialization(format!(
                                 "invalid peer acknowledgement from {}: {err}",
                                 peer.node_id
