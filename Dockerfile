@@ -21,4 +21,4 @@ RUN apt-get update \
 COPY --from=builder /app/target/release/vaultix-api /usr/local/bin/vaultix-api
 
 EXPOSE 8080
-CMD ["vaultix-api"]
+CMD ["sh", "-c", "VAULTIX_PORT=${PORT:-8080} exec vaultix-api"]

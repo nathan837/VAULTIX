@@ -1,0 +1,56 @@
+services:
+  - type: web
+    name: vaultix-api
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: VAULTIX_HOST
+        value: 0.0.0.0
+      - key: DATABASE_URL
+        value: sqlite:///data/vaultix.db?mode=rwc
+      - key: VAULTIX_NODE_KEY_FILE
+        value: /data/node.key
+      - key: SOLANA_RPC_URL
+        value: https://api.devnet.solana.com
+      - key: SOLANA_WS_URL
+        value: wss://api.devnet.solana.com
+      - key: VAULTIX_API_KEY
+        sync: false
+      - key: RUST_LOG
+        value: info
+
+  - type: web
+    name: vaultix-dashboard
+    runtime: docker
+    dockerfilePath: ./Dockerfile.dashboard
+    plan: free
+    healthCheckPath: /_stcore/health
+    envVars:
+      - key: VAULTIX_API_URL
+        fromService:
+          type: web
+          name: vaultix-api
+          property: hostport
+
+  - type: web
+    name: vaultix-gateway
+    runtime: docker
+    dockerfilePath: ./Dockerfile.gateway
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: VAULTIX_GATEWAY_API_URL
+        fromService:
+          type: web
+          name: vaultix-api
+          property: hostport
+      - key: VAULTIX_GATEWAY_API_KEY
+        sync: false
+      - key: VAULTIX_GATEWAY_INBOUND_KEY
+        sync: false
+      - key: VAULTIX_GATEWAY_FAIL_OPEN
+        value: "false"
+      - key: SOLANA_RPC_URL
+        value: https://api.devnet.solana.com

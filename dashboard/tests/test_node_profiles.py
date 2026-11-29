@@ -59,6 +59,7 @@ class NodeProfilesTest(unittest.TestCase):
     def test_normalize_url(self):
         self.assertEqual(normalize_url(" http://x/ "), "http://x")
         self.assertEqual(normalize_url("http://x///"), "http://x")
+        self.assertEqual(normalize_url("vaultix-api:10000"), "http://vaultix-api:10000")
 
 
 if __name__ == "__main__":

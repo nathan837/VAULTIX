@@ -69,6 +69,9 @@ curl http://127.0.0.1:8082/health
 The API node key and SQLite database live in the `vaultix-data` Docker volume.
 No key files or databases are committed.
 
+For a free public HTTPS demo, Render Blueprint support is in `render.yaml`.
+See [DEPLOYMENT.md](DEPLOYMENT.md) for the click-through steps.
+
 ## Transaction gateway
 
 The gateway is a JSON-RPC proxy. A wallet signs a transaction, then points its
