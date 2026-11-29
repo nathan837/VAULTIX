@@ -18,6 +18,12 @@ keys/
 *.sqlite
 *.sqlite3
 
+# Demo Control Center runtime state
+demo_nodes/
+demo-data.json
+dashboard/demo_control/mock_rpc.pid
+dashboard/demo_control/mock_rpc.log
+
 # IDE and OS files
 .vscode/
 .idea/

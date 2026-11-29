@@ -1,0 +1,79 @@
+{
+  "slot": 310000103,
+  "blockTime": 1730000140,
+  "version": "legacy",
+  "meta": {
+    "err": null,
+    "fee": 5000,
+    "logMessages": [
+      "Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA invoke [1]",
+      "Program log: Instruction: Transfer",
+      "Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA consumed 4645 of 200000 compute units",
+      "Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA success"
+    ],
+    "innerInstructions": [],
+    "preBalances": [100000000, 2039280, 2039280, 1],
+    "postBalances": [99995000, 2039280, 2039280, 1],
+    "preTokenBalances": [
+      {
+        "accountIndex": 1,
+        "mint": "DemoMint11111111111111111111111111111111111",
+        "owner": "Victim1111111111111111111111111111111111111",
+        "uiTokenAmount": { "amount": "1000000000", "decimals": 6 }
+      },
+      {
+        "accountIndex": 2,
+        "mint": "DemoMint11111111111111111111111111111111111",
+        "owner": "Attacker11111111111111111111111111111111111",
+        "uiTokenAmount": { "amount": "0", "decimals": 6 }
+      }
+    ],
+    "postTokenBalances": [
+      {
+        "accountIndex": 1,
+        "mint": "DemoMint11111111111111111111111111111111111",
+        "owner": "Victim1111111111111111111111111111111111111",
+        "uiTokenAmount": { "amount": "0", "decimals": 6 }
+      },
+      {
+        "accountIndex": 2,
+        "mint": "DemoMint11111111111111111111111111111111111",
+        "owner": "Attacker11111111111111111111111111111111111",
+        "uiTokenAmount": { "amount": "1000000000", "decimals": 6 }
+      }
+    ]
+  },
+  "transaction": {
+    "signatures": [
+      "5ScamDrainTxSig11111111111111111111111111111111111111111111111111111111111111111111111111"
+    ],
+    "message": {
+      "accountKeys": [
+        { "pubkey": "Attacker11111111111111111111111111111111111" },
+        { "pubkey": "VictimATA1111111111111111111111111111111111" },
+        { "pubkey": "AttackerATA11111111111111111111111111111111" },
+        { "pubkey": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA" }
+      ],
+      "instructions": [
+        {
+          "programId": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+          "program": "spl-token",
+          "parsed": {
+            "type": "transfer",
+            "info": {
+              "source": "VictimATA1111111111111111111111111111111111",
+              "destination": "AttackerATA11111111111111111111111111111111",
+              "authority": "Attacker11111111111111111111111111111111111",
+              "amount": "1000000000"
+            }
+          },
+          "accounts": [
+            "VictimATA1111111111111111111111111111111111",
+            "AttackerATA11111111111111111111111111111111",
+            "Attacker11111111111111111111111111111111111"
+          ]
+        }
+      ]
+    }
+  }
+}
