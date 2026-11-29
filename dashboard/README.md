@@ -41,6 +41,51 @@ Change the **Report ID** before submitting another report; reusing an ID returns
 `duplicate`. Copy the returned `report_id` into **Report & Observations** to
 inspect it.
 
+## Test Confirmations From Two Nodes
+
+The sidebar has an **Active Node** switcher. Use **Add another node** to save a
+second profile. Profiles and API keys stay in memory only; nothing is written to
+disk.
+
+Start two local nodes with separate databases and keys:
+
+```bash
+# Node A
+env \
+  VAULTIX_PORT=8080 \
+  DATABASE_URL='sqlite://vaultix-a.db?mode=rwc' \
+  VAULTIX_NODE_KEY_FILE=keys/node-a.key \
+  VAULTIX_NODE_ID=node-a-display \
+  cargo run -p vaultix-api
+```
+
+```bash
+# Node B
+env \
+  VAULTIX_PORT=8081 \
+  DATABASE_URL='sqlite://vaultix-b.db?mode=rwc' \
+  VAULTIX_NODE_KEY_FILE=keys/node-b.key \
+  VAULTIX_NODE_ID=node-b-display \
+  cargo run -p vaultix-api
+```
+
+Add both URLs in the dashboard sidebar:
+
+- `local` → `http://127.0.0.1:8080`
+- `Node B` → `http://127.0.0.1:8081`
+
+Then:
+
+1. Select **local**, submit a report, and copy its `report_id`.
+2. Select **Node B**, open **Report & Observations**, paste the report ID, and
+   click **Confirm Report** or **Dispute Report**.
+3. Switch back to **local** and click **Get Report Details**.
+
+For observations to propagate between nodes, restart them with matching
+`VAULTIX_PEERS` entries from `/api/v1/node/status`. One independent observer is
+enough to see an observation; reaching `confirmed` or `disputed` needs multiple
+independent observers.
+
 ## Dashboard Tests
 
 ```bash

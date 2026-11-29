@@ -18,6 +18,35 @@ class ApiResult:
     text: str
 
 
+def _result_from_response(response: requests.Response) -> ApiResult:
+    try:
+        body: Optional[Any] = response.json()
+    except ValueError:
+        body = None
+
+    return ApiResult(
+        ok=response.ok,
+        status_code=response.status_code,
+        body=body,
+        text=response.text,
+    )
+
+
+def get_json(
+    url: str,
+    *,
+    headers: Mapping[str, str],
+    timeout: float = 10.0,
+) -> ApiResult:
+    """Gets JSON and normalizes success, rejection, and connection failures."""
+    try:
+        response = requests.get(url, headers=dict(headers), timeout=timeout)
+    except requests.RequestException as exc:
+        return ApiResult(ok=False, status_code=None, body=None, text=str(exc))
+
+    return _result_from_response(response)
+
+
 def post_json(
     url: str,
     *,
@@ -36,14 +65,4 @@ def post_json(
     except requests.RequestException as exc:
         return ApiResult(ok=False, status_code=None, body=None, text=str(exc))
 
-    try:
-        body: Optional[Any] = response.json()
-    except ValueError:
-        body = None
-
-    return ApiResult(
-        ok=response.ok,
-        status_code=response.status_code,
-        body=body,
-        text=response.text,
-    )
+    return _result_from_response(response)
