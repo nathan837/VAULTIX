@@ -111,3 +111,35 @@ python3 -m unittest discover -s dashboard/tests -v
 
 The UI tests use Streamlit's `AppTest` and mock the API call, so no running node
 is required.
+
+## Demo Control Center
+
+The **Demo Control Center** (`dashboard/pages/1_Demo_Control_Center.py`) lets you run a full 3-node Vaultix P2P fraud-intelligence demo directly from the Streamlit sidebar without running manual terminal commands.
+
+### Prerequisites
+
+- **Rust & Cargo** installed and on `PATH` (`cargo build -p vaultix-api`)
+- **Python 3.10+** with `pip install -r dashboard/requirements.txt`
+
+### Launch
+
+```powershell
+streamlit run dashboard/app.py
+```
+
+Then select **Demo Control Center** in the left Streamlit sidebar.
+
+1. Click **1. Setup Nodes** (creates `demo_nodes/node1..3` with isolated ports `8081–8083`, SQLite DBs, and Ed25519 keys).
+2. Click **2. Build Binary** (compiles `vaultix-api`).
+3. Click **3. Start All** (starts the local Replay Mock RPC on port `8899` if in Replay mode, plus all 3 Vaultix nodes).
+4. Click **Run Full Demo Automatically (Steps 1-7)** or step through buttons 1–7 one by one.
+
+### Troubleshooting
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `Binary not found` on Start All | Rust binary hasn't been compiled yet | Click **2. Build Binary** first |
+| Port `8081–8083` already in use | Leftover `vaultix-api.exe` process from an earlier run | Click **Stop All** (or run `taskkill /F /IM vaultix-api.exe` in PowerShell) |
+| **DUPLICATE NODE ID DETECTED** | Two nodes share the same `keys/vaultix-node.key` | Click **Reset Demo** with *Keep Ed25519 keys* **unchecked**, then **1. Setup Nodes** |
+| Devnet airdrop fails (`HTTP 429`) | Public Solana devnet faucet rate limit | Switch to **Replay (offline fixtures)** mode, or fund the displayed address at `https://faucet.solana.com` |
+| Peer count is `0` or confirmations don't sync | `VAULTIX_PEERS` wasn't wired | Click **Stop All**, then **1. Setup Nodes**, then **3. Start All** |

@@ -1,0 +1,48 @@
+{
+  "slot": 310000101,
+  "blockTime": 1730000100,
+  "version": "legacy",
+  "meta": {
+    "err": null,
+    "fee": 5000,
+    "logMessages": [
+      "Program 11111111111111111111111111111111 invoke [1]",
+      "Program 11111111111111111111111111111111 success"
+    ],
+    "innerInstructions": [],
+    "preBalances": [1000000000, 500000000, 1],
+    "postBalances": [899995000, 600000000, 1],
+    "preTokenBalances": [],
+    "postTokenBalances": []
+  },
+  "transaction": {
+    "signatures": [
+      "5CleanTransferSig111111111111111111111111111111111111111111111111111111111111111111111111"
+    ],
+    "message": {
+      "accountKeys": [
+        { "pubkey": "Victim1111111111111111111111111111111111111" },
+        { "pubkey": "CleanWallet11111111111111111111111111111111" },
+        { "pubkey": "11111111111111111111111111111111" }
+      ],
+      "instructions": [
+        {
+          "programId": "11111111111111111111111111111111",
+          "program": "system",
+          "parsed": {
+            "type": "transfer",
+            "info": {
+              "source": "Victim1111111111111111111111111111111111111",
+              "destination": "CleanWallet11111111111111111111111111111111",
+              "lamports": 100000000
+            }
+          },
+          "accounts": [
+            "Victim1111111111111111111111111111111111111",
+            "CleanWallet11111111111111111111111111111111"
+          ]
+        }
+      ]
+    }
+  }
+}
