@@ -54,9 +54,16 @@ transaction, and click **Simulate transaction**. The API returns:
 - `reasons`: the signals behind the score
 
 The dashboard shows the decision as a badge and explains it in plain language.
-This is **advisory only**: the dashboard does not hold a wallet private key and
-cannot stop a transaction by itself. A wallet or signing client must call the
-same endpoint before signing and refuse to sign when `decision` is `block`.
+Below it, the **Demo signer gate** models what a wallet would do:
+
+- `block`: signing is refused immediately.
+- `warn`: signing waits until you acknowledge the warning.
+- `allow`: signing is approved.
+
+This is **demo enforcement only**: the dashboard does not hold a wallet private
+key and cannot stop a transaction by itself. A real wallet or signing client
+must call the same endpoint before signing and refuse to sign when `decision` is
+`block`.
 
 ## Test Confirmations From Two Nodes
 

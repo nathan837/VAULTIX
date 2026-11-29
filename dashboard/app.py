@@ -20,6 +20,7 @@ from report_payload import (
     new_report_id,
     parse_supporting_data,
 )
+from signer_gate import evaluate_signer_gate
 from ui import (
     HERO_HTML,
     decision_style,
@@ -82,6 +83,9 @@ def render_sidebar() -> Tuple[str, str, str]:
         if st.session_state.get("status_profile") != active_name:
             st.session_state.node_status = None
             st.session_state.report_details = None
+            st.session_state.simulation_result = None
+            st.session_state.demo_signing_allowed = None
+            st.session_state.demo_signing_message = ""
             st.session_state.status_profile = active_name
 
         active_profile = st.session_state.node_profiles[active_name]
@@ -349,6 +353,48 @@ def render_simulation_result(body: Dict[str, Any]) -> None:
         )
 
 
+def render_signer_gate() -> None:
+    """Renders a local demo of a wallet refusing unsafe signatures."""
+    body = st.session_state.get("simulation_result")
+    decision = str(body.get("decision", "")).strip().lower() if isinstance(body, dict) else ""
+
+    with st.container(border=True, key="demo_signer_gate"):
+        st.subheader("Demo signer gate")
+        st.caption(
+            "This models what a wallet would do. It holds no private key and "
+            "broadcasts no transaction."
+        )
+
+        if not isinstance(body, dict):
+            st.caption("Run a simulation above to test the gate.")
+            return
+
+        reviewed = False
+        if decision == "warn":
+            reviewed = st.checkbox(
+                "I reviewed the warning", key="review_simulation_warning"
+            )
+
+        if st.button(
+            "Attempt to sign",
+            key="demo_sign_button",
+            icon=":material/key:",
+            width="stretch",
+        ):
+            outcome = evaluate_signer_gate(body, reviewed_warning=reviewed)
+            st.session_state.demo_signing_allowed = outcome.allowed
+            st.session_state.demo_signing_message = outcome.message
+            if outcome.allowed:
+                st.success(outcome.message)
+            else:
+                st.error(outcome.message)
+            st.caption(outcome.reason)
+
+        last_message = st.session_state.get("demo_signing_message")
+        if last_message:
+            st.caption(f"Last gate result: {last_message}")
+
+
 def render_blockchain_tabs(api_url: str, api_key: str) -> None:
     """Renders the RPC-backed assessment tabs."""
     tab_tx, tab_wallet, tab_sim, tab_threats = st.tabs(
@@ -417,8 +463,13 @@ def render_blockchain_tabs(api_url: str, api_key: str) -> None:
                 if result.ok and isinstance(result.body, dict):
                     render_simulation_result(result.body)
                     st.json(result.body)
+                    st.session_state.simulation_result = result.body
+                    st.session_state.demo_signing_allowed = None
+                    st.session_state.demo_signing_message = ""
                 else:
                     display_api_result(result, "", toast=False)
+
+        render_signer_gate()
 
     with tab_threats:
         with st.container(border=True):
@@ -571,6 +622,12 @@ def main() -> None:
         st.session_state.node_status = None
     if "report_details" not in st.session_state:
         st.session_state.report_details = None
+    if "simulation_result" not in st.session_state:
+        st.session_state.simulation_result = None
+    if "demo_signing_allowed" not in st.session_state:
+        st.session_state.demo_signing_allowed = None
+    if "demo_signing_message" not in st.session_state:
+        st.session_state.demo_signing_message = ""
     if "status_profile" not in st.session_state:
         st.session_state.status_profile = st.session_state.active_node_profile
 
