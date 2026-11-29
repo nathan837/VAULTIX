@@ -194,6 +194,35 @@ class SimulationDecisionTest(unittest.TestCase):
         self.assertFalse(at.exception)
         self.assertTrue(at.success)
 
+    def test_demo_signer_gate_refuses_block(self):
+        with patch.object(
+            api_client,
+            "post_json",
+            return_value=self.result("block", 100, ["Simulation failed"]),
+        ):
+            at = self.new_app()
+            at.text_area(key="simulate_raw_tx").set_value("AQAAAAAAAA==")
+            at.button(key="simulate_transaction_button").click().run()
+            self.assertEqual(at.session_state["simulation_result"]["decision"], "block")
+            at.button(key="demo_sign_button").click().run()
+
+        self.assertFalse(at.exception)
+        self.assertIs(at.session_state["demo_signing_allowed"], False)
+        self.assertIn("refused", at.session_state["demo_signing_message"])
+
+    def test_demo_signer_gate_allows_clean_simulation(self):
+        with patch.object(
+            api_client, "post_json", return_value=self.result("allow", 0, [])
+        ):
+            at = self.new_app()
+            at.text_area(key="simulate_raw_tx").set_value("AQAAAAAAAA==")
+            at.button(key="simulate_transaction_button").click().run()
+            at.button(key="demo_sign_button").click().run()
+
+        self.assertFalse(at.exception)
+        self.assertIs(at.session_state["demo_signing_allowed"], True)
+        self.assertIn("approved", at.session_state["demo_signing_message"])
+
 
 if __name__ == "__main__":
     unittest.main()
