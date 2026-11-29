@@ -33,6 +33,31 @@ docker compose down -v
 
 That destroys local state. Only do it when you want a fresh node.
 
+## Deploy to Render (free public demo)
+
+`render.yaml` defines all three services as free Docker web services with free
+HTTPS.
+
+1. Push this repo to GitHub.
+2. Sign in at https://render.com and connect your GitHub account.
+3. Click **New → Blueprint**.
+4. Select `nathan837/VAULTIX` and the `main` branch.
+5. Render will ask for three secrets:
+   - `VAULTIX_API_KEY` on `vaultix-api`
+   - `VAULTIX_GATEWAY_API_KEY` on `vaultix-gateway` — use the **same value** as above
+   - `VAULTIX_GATEWAY_INBOUND_KEY` on `vaultix-gateway` — a separate key for wallet callers
+6. Click **Apply**.
+
+Render gives each service an HTTPS URL like `https://vaultix-dashboard.onrender.com`.
+
+Notes:
+
+- Free services sleep when idle; the first request after sleep can take ~1 minute.
+- Free plan has no persistent disk, so the SQLite database and node key reset on
+  redeploy. This is fine for a demo, not for production data.
+- The gateway requires `x-api-key` when `VAULTIX_GATEWAY_INBOUND_KEY` is set.
+- Devnet public RPC is used; it is rate-limited and not for real funds.
+
 ## Configuration
 
 Values come from `.env`. Important ones:

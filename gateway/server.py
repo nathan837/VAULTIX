@@ -7,7 +7,13 @@ import logging
 import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from gateway.service import GatewayConfig, config_from_env, handle_payload, json_rpc_error
+from gateway.service import (
+    GatewayConfig,
+    config_from_env,
+    handle_payload,
+    is_authorized,
+    json_rpc_error,
+)
 
 logging.basicConfig(
     level=os.getenv("RUST_LOG", "info").upper(),
@@ -44,6 +50,12 @@ class GatewayHandler(BaseHTTPRequestHandler):
         self._send_json(404, {"status": "not_found"})
 
     def do_POST(self) -> None:  # noqa: N802 - BaseHTTPRequestHandler API
+        if not is_authorized(dict(self.headers.items()), CONFIG):
+            self._send_json(
+                401, json_rpc_error(None, -32000, "Invalid gateway API key")
+            )
+            return
+
         try:
             length = int(self.headers.get("Content-Length", "0"))
         except ValueError:

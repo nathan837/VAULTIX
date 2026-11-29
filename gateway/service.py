@@ -26,6 +26,7 @@ class GatewayConfig:
     vaultix_api_url: str
     solana_rpc_url: str
     vaultix_api_key: str = ""
+    inbound_key: str = ""
     timeout: float = 15.0
     fail_open: bool = False
 
@@ -54,6 +55,13 @@ def _env_bool(name: str, default: bool = False) -> bool:
     return raw in {"1", "true", "yes", "on"}
 
 
+def _base_url(value: str) -> str:
+    clean = value.strip().rstrip("/")
+    if clean and not clean.startswith(("http://", "https://")):
+        return f"http://{clean}"
+    return clean
+
+
 def config_from_env() -> GatewayConfig:
     """Builds gateway configuration from environment variables."""
     try:
@@ -62,18 +70,29 @@ def config_from_env() -> GatewayConfig:
         timeout = 15.0
 
     return GatewayConfig(
-        vaultix_api_url=os.getenv(
-            "VAULTIX_GATEWAY_API_URL", "http://127.0.0.1:8080"
-        )
-        .strip()
-        .rstrip("/"),
-        solana_rpc_url=os.getenv(
-            "SOLANA_RPC_URL", "https://api.devnet.solana.com"
-        ).strip(),
+        vaultix_api_url=_base_url(
+            os.getenv("VAULTIX_GATEWAY_API_URL", "http://127.0.0.1:8080")
+        ),
+        solana_rpc_url=_base_url(
+            os.getenv("SOLANA_RPC_URL", "https://api.devnet.solana.com")
+        ),
         vaultix_api_key=os.getenv("VAULTIX_GATEWAY_API_KEY", "").strip(),
+        inbound_key=os.getenv("VAULTIX_GATEWAY_INBOUND_KEY", "").strip(),
         timeout=timeout,
         fail_open=_env_bool("VAULTIX_GATEWAY_FAIL_OPEN", False),
     )
+
+
+def is_authorized(headers: Mapping[str, str], config: GatewayConfig) -> bool:
+    """Checks the optional inbound API key on public gateway deployments."""
+    if not config.inbound_key:
+        return True
+    supplied = ""
+    for name, value in headers.items():
+        if name.lower() == "x-api-key":
+            supplied = str(value).strip()
+            break
+    return supplied == config.inbound_key
 
 
 def json_rpc_error(request_id: Any, code: int, message: str) -> JsonObject:

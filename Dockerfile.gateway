@@ -8,4 +8,4 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY gateway ./gateway
 
 EXPOSE 8082
-CMD ["python", "-m", "gateway.server"]
+CMD ["sh", "-c", "VAULTIX_GATEWAY_PORT=${PORT:-8082} exec python -m gateway.server"]

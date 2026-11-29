@@ -8,8 +8,11 @@ DEFAULT_PROFILE_NAME = "local"
 
 
 def normalize_url(value: str) -> str:
-    """Removes surrounding whitespace and a trailing slash from a base URL."""
-    return value.strip().rstrip("/")
+    """Normalizes a base URL, adding http:// for Render private-network hosts."""
+    clean = value.strip().rstrip("/")
+    if clean and not clean.startswith(("http://", "https://")):
+        clean = f"http://{clean}"
+    return clean
 
 
 def default_profiles(api_url: str) -> Dict[str, Dict[str, str]]:

@@ -10,9 +10,11 @@ sys.path.insert(0, str(GATEWAY_DIR.parent))
 from gateway.service import (  # noqa: E402
     GatewayConfig,
     HttpResult,
+    _base_url,
     evaluate_vaultix_body,
     extract_transaction,
     handle_payload,
+    is_authorized,
 )
 
 
@@ -144,6 +146,25 @@ class GatewayPolicyTest(unittest.TestCase):
 
         self.assertFalse(outcome.forwarded)
         self.assertEqual(outcome.response["error"]["code"], -32601)
+
+    def test_base_url_accepts_render_private_hostport(self):
+        self.assertEqual(_base_url("vaultix-api:10000"), "http://vaultix-api:10000")
+        self.assertEqual(_base_url(" https://x/ "), "https://x")
+
+    def test_inbound_api_key_is_optional_then_enforced(self):
+        open_config = GatewayConfig(
+            vaultix_api_url="http://vaultix.test", solana_rpc_url="http://solana.test"
+        )
+        self.assertTrue(is_authorized({}, open_config))
+
+        secured = GatewayConfig(
+            vaultix_api_url="http://vaultix.test",
+            solana_rpc_url="http://solana.test",
+            inbound_key="secret",
+        )
+        self.assertFalse(is_authorized({}, secured))
+        self.assertFalse(is_authorized({"x-api-key": "wrong"}, secured))
+        self.assertTrue(is_authorized({"X-API-Key": "secret"}, secured))
 
     def test_extract_transaction_and_evaluate_body(self):
         self.assertEqual(extract_transaction(["abc"]), "abc")

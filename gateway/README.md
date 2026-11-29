@@ -38,12 +38,16 @@ curl http://127.0.0.1:8082/health
 | `VAULTIX_GATEWAY_PORT` | `8082` | Gateway port |
 | `VAULTIX_GATEWAY_API_URL` | `http://127.0.0.1:8080` | Vaultix API base URL |
 | `VAULTIX_GATEWAY_API_KEY` | empty | Optional API key for Vaultix |
+| `VAULTIX_GATEWAY_INBOUND_KEY` | empty | Optional `x-api-key` required from callers |
 | `SOLANA_RPC_URL` | `https://api.devnet.solana.com` | RPC used after approval |
 | `VAULTIX_GATEWAY_TIMEOUT` | `15` | HTTP timeout in seconds |
 | `VAULTIX_GATEWAY_FAIL_OPEN` | `false` | If true, allow broadcast when Vaultix is unavailable |
 
 Fail-closed is the default. If Vaultix cannot be reached, the gateway refuses to
 broadcast.
+
+For a public deployment, set `VAULTIX_GATEWAY_INBOUND_KEY` and require callers to
+send the same value as `x-api-key`. Health checks stay public.
 
 ## Wallet setup
 
