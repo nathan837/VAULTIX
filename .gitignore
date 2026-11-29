@@ -29,3 +29,8 @@ dashboard/demo_control/mock_rpc.log
 .idea/
 .DS_Store
 Thumbs.db
+
+# Python / Streamlit
+__pycache__/
+*.py[cod]
+.venv/

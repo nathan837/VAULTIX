@@ -1,8 +1,18 @@
 """Vaultix Security Monitoring Dashboard (Streamlit MVP)."""
 
 import os
+
 import requests
 import streamlit as st
+
+import api_client
+from report_payload import (
+    EVIDENCE_TYPES,
+    THREAT_TYPES,
+    build_report_payload,
+    new_report_id,
+    parse_supporting_data,
+)
 
 DEFAULT_API_URL = os.getenv("VAULTIX_API_URL", "http://127.0.0.1:8080")
 
@@ -20,6 +30,9 @@ def main() -> None:
     st.set_page_config(page_title="Vaultix Security Dashboard", layout="wide")
     st.title("Vaultix — Solana Fraud Intelligence & Risk Assessment")
 
+    if "submit_report_id" not in st.session_state:
+        st.session_state.submit_report_id = new_report_id()
+
     with st.sidebar:
         st.header("Node Connection")
         api_url = st.text_input("Vaultix API URL", value=DEFAULT_API_URL).rstrip("/")
@@ -35,8 +48,9 @@ def main() -> None:
             except Exception as exc:
                 st.error(f"Connection failed: {exc}")
 
-    tab_tx, tab_wallet, tab_sim, tab_threats, tab_intel, tab_rep = st.tabs(
+    tab_submit, tab_tx, tab_wallet, tab_sim, tab_threats, tab_intel, tab_rep = st.tabs(
         [
+            "Submit Report",
             "Transaction Assessment",
             "Wallet Investigation",
             "Pre-Tx Simulation",
@@ -45,6 +59,129 @@ def main() -> None:
             "Node Reputation",
         ]
     )
+
+    with tab_submit:
+        st.subheader("Create a Threat Report")
+        st.caption(
+            "Think of this as a short security note. Your node signs it for you — "
+            "you do not need a wallet, a private key, or a blockchain connection."
+        )
+        st.info(
+            "The node replaces the reporter with its own cryptographic ID, so reports "
+            "always have a verifiable author."
+        )
+
+        with st.form("submit_report_form"):
+            st.text_input(
+                "Report ID (change this for each new report)",
+                key="submit_report_id",
+                help="A unique label for this report. Reusing an ID returns `duplicate`.",
+            )
+            chain = st.selectbox("Chain", options=["solana"], key="submit_chain")
+            subject = st.text_input(
+                "Wallet address, token mint, program ID, or transaction signature",
+                key="submit_subject",
+                placeholder="11111111111111111111111111111111",
+            )
+            threat_type = st.selectbox(
+                "Threat type", options=THREAT_TYPES, key="submit_threat_type"
+            )
+            severity = st.slider(
+                "Severity (0 = low, 100 = critical)",
+                min_value=0,
+                max_value=100,
+                value=80,
+                key="submit_severity",
+            )
+            confidence = st.slider(
+                "Confidence (how sure you are)",
+                min_value=0.0,
+                max_value=1.0,
+                value=0.9,
+                step=0.05,
+                format="%.2f",
+                key="submit_confidence",
+            )
+
+            st.markdown("#### Evidence")
+            evidence_type = st.selectbox(
+                "Evidence type", options=EVIDENCE_TYPES, key="submit_evidence_type"
+            )
+            description = st.text_area(
+                "What did you observe?",
+                key="submit_evidence_description",
+                placeholder="This address was promoted in a fake support message.",
+            )
+            evidence_subject = st.text_input(
+                "Evidence subject (leave blank to use the report subject)",
+                key="submit_evidence_subject",
+            )
+            evidence_source = st.text_input(
+                "Evidence source",
+                value="vaultix-dashboard",
+                key="submit_evidence_source",
+            )
+            supporting_data_raw = st.text_area(
+                "Supporting data — optional JSON object or array",
+                key="submit_supporting_data",
+                placeholder='{"source_url": "https://example.com/report"}',
+            )
+            submitted = st.form_submit_button(
+                "Sign and submit report", key="submit_report_button"
+            )
+
+        if submitted:
+            problems = []
+            if not st.session_state.submit_report_id.strip():
+                problems.append("Report ID is required.")
+            if not subject.strip():
+                problems.append("Subject is required.")
+            if not description.strip():
+                problems.append("Evidence description is required.")
+
+            supporting_data, supporting_data_error = parse_supporting_data(
+                supporting_data_raw
+            )
+            if supporting_data_error:
+                problems.append(supporting_data_error)
+
+            if problems:
+                for problem in problems:
+                    st.error(problem)
+            else:
+                payload = build_report_payload(
+                    report_id=st.session_state.submit_report_id,
+                    chain=chain,
+                    subject=subject,
+                    threat_type=threat_type,
+                    severity=severity,
+                    confidence=confidence,
+                    evidence_type=evidence_type,
+                    description=description,
+                    evidence_subject=evidence_subject,
+                    evidence_source=evidence_source,
+                    supporting_data=supporting_data,
+                )
+                result = api_client.post_json(
+                    f"{api_url}/api/v1/reports",
+                    headers=build_headers(api_key),
+                    payload=payload,
+                    timeout=15,
+                )
+
+                if result.ok:
+                    st.success("Report signed, validated, and submitted.")
+                    if result.body is not None:
+                        st.json(result.body)
+                    else:
+                        st.code(result.text)
+                else:
+                    status = result.status_code if result.status_code else "no response"
+                    st.error(f"The node rejected the report (HTTP {status}).")
+                    if result.body is not None:
+                        st.json(result.body)
+                    elif result.text:
+                        st.code(result.text)
 
     with tab_tx:
         sig = st.text_input("Transaction Signature (Base58)")
