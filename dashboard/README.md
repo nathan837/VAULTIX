@@ -43,6 +43,21 @@ Change the **Report ID** before submitting another report; reusing an ID returns
 `duplicate`. Copy the returned `report_id` into **Report & Observations** to
 inspect it.
 
+## Check a transaction before signing
+
+Open **Assessments → Pre-tx simulation**, paste a Base64-encoded unsigned Solana
+transaction, and click **Simulate transaction**. The API returns:
+
+- `decision`: `allow`, `warn`, or `block`
+- `risk_score`: `0–100`
+- `blocked`: `true` only for `block`
+- `reasons`: the signals behind the score
+
+The dashboard shows the decision as a badge and explains it in plain language.
+This is **advisory only**: the dashboard does not hold a wallet private key and
+cannot stop a transaction by itself. A wallet or signing client must call the
+same endpoint before signing and refuse to sign when `decision` is `block`.
+
 ## Test Confirmations From Two Nodes
 
 The sidebar has an **Active Node** switcher. Use **Add another node** to save a

@@ -9,7 +9,7 @@ DASHBOARD_DIR = Path(__file__).resolve().parents[1]
 REPO_ROOT = DASHBOARD_DIR.parent
 sys.path.insert(0, str(DASHBOARD_DIR))
 
-from ui import severity_style, short_node_id, status_style  # noqa: E402
+from ui import decision_style, severity_style, short_node_id, status_style  # noqa: E402
 
 
 class UiHelpersTest(unittest.TestCase):
@@ -19,6 +19,13 @@ class UiHelpersTest(unittest.TestCase):
         self.assertEqual(status_style("disputed")[2], "Contradicted")
         self.assertEqual(status_style(None)[0], "gray")
         self.assertEqual(status_style("mystery")[2], "Unknown status")
+
+    def test_decision_style(self):
+        self.assertEqual(decision_style("BLOCK")[0], "Block")
+        self.assertEqual(decision_style("warn")[1], "orange")
+        self.assertEqual(decision_style("allow")[2], ":material/check_circle:")
+        self.assertEqual(decision_style(None)[0], "Unknown")
+        self.assertEqual(decision_style("mystery")[0], "Unknown")
 
     def test_severity_style(self):
         self.assertEqual(severity_style(95), ("Critical", "red"))

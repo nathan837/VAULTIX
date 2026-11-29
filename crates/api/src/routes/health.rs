@@ -60,7 +60,7 @@ pub async fn openapi_spec() -> (StatusCode, Json<Value>) {
                     "post": { "summary": "Assess risk of a Solana wallet from recent history", "responses": { "200": { "description": "Wallet risk assessment" } } }
                 },
                 "/api/v1/assess/simulate": {
-                    "post": { "summary": "Simulate an unsigned Base64 Solana transaction", "responses": { "200": { "description": "Simulation result and warnings" } } }
+                    "post": { "summary": "Simulate an unsigned Base64 Solana transaction", "responses": { "200": { "description": "Simulation result, warnings, and advisory allow/warn/block decision" } } }
                 },
                 "/api/v1/threats/{address}": {
                     "get": { "summary": "Query stored threat reports for an address or signature", "responses": { "200": { "description": "Matching threat reports" } } }

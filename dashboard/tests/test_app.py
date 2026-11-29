@@ -140,5 +140,60 @@ class NodeSwitcherTest(unittest.TestCase):
         )
 
 
+@unittest.skipIf(AppTest is None, "Streamlit is not installed")
+class SimulationDecisionTest(unittest.TestCase):
+    def new_app(self):
+        return AppTest.from_file(
+            str(DASHBOARD_DIR / "app.py"), default_timeout=10
+        ).run()
+
+    def result(self, decision, risk_score, reasons):
+        return api_client.ApiResult(
+            ok=True,
+            status_code=200,
+            body={
+                "simulation": {"err": None, "logs": [], "unitsConsumed": 300},
+                "warnings": reasons,
+                "decision": decision,
+                "risk_score": risk_score,
+                "blocked": decision == "block",
+                "reasons": reasons,
+            },
+            text="",
+        )
+
+    def test_block_decision_warns_not_to_sign(self):
+        with patch.object(
+            api_client,
+            "post_json",
+            return_value=self.result("block", 100, ["Simulation failed"]),
+        ) as mock_post:
+            at = self.new_app()
+            at.text_area(key="simulate_raw_tx").set_value("AQAAAAAAAA==")
+            at.button(key="simulate_transaction_button").click().run()
+
+        self.assertFalse(at.exception)
+        self.assertEqual(
+            mock_post.call_args.args[0],
+            "http://127.0.0.1:8080/api/v1/assess/simulate",
+        )
+        self.assertEqual(
+            mock_post.call_args.kwargs["payload"],
+            {"encoded_transaction": "AQAAAAAAAA=="},
+        )
+        self.assertTrue(at.error)
+
+    def test_allow_decision_reports_no_high_risk_signals(self):
+        with patch.object(
+            api_client, "post_json", return_value=self.result("allow", 0, [])
+        ):
+            at = self.new_app()
+            at.text_area(key="simulate_raw_tx").set_value("AQAAAAAAAA==")
+            at.button(key="simulate_transaction_button").click().run()
+
+        self.assertFalse(at.exception)
+        self.assertTrue(at.success)
+
+
 if __name__ == "__main__":
     unittest.main()

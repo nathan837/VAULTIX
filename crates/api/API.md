@@ -3,6 +3,49 @@
 All domain endpoints are mounted under `/api/v1`. `/health` remains unprefixed
 for liveness checks.
 
+## `POST /api/v1/assess/simulate`
+
+Simulates an unsigned Base64 Solana transaction without submitting it. The
+response keeps the original `simulation` and `warnings` fields and adds an
+advisory decision. Existing clients are unaffected by the added fields.
+
+Request:
+
+```json
+{
+  "encoded_transaction": "AQAAAAAAAA=="
+}
+```
+
+Response:
+
+```json
+{
+  "simulation": {
+    "err": null,
+    "logs": ["Program log: Instruction: Approve"],
+    "unitsConsumed": 300
+  },
+  "warnings": [
+    "Simulation invokes Approve/ApproveChecked: verify token delegation target and amount"
+  ],
+  "decision": "warn",
+  "risk_score": 65,
+  "blocked": false,
+  "reasons": [
+    "Simulation invokes Approve/ApproveChecked: verify token delegation target and amount"
+  ]
+}
+```
+
+`decision` is `allow`, `warn`, or `block`. The score is a deterministic heuristic
+in `0..=100`: `0–39` allows, `40–74` warns, and `75–100` blocks. An execution
+error always scores `100`. `blocked` is `true` only for `block`.
+
+This decision is **advisory**. A wallet or signing client must call this endpoint
+before signing and refuse to sign when `decision` is `block`. The API itself does
+not stop a transaction from being broadcast.
+
 ## `POST /api/v1/reports`
 
 Submits an unsigned `ThreatReport` from the local detection engine. The node
