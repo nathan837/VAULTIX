@@ -1,0 +1,49 @@
+services:
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      VAULTIX_HOST: 0.0.0.0
+      VAULTIX_PORT: "8080"
+      DATABASE_URL: "sqlite:///data/vaultix.db?mode=rwc"
+      VAULTIX_NODE_KEY_FILE: /data/node.key
+      VAULTIX_NODE_ID: "${VAULTIX_NODE_ID:-vaultix-docker-node}"
+      SOLANA_RPC_URL: "${SOLANA_RPC_URL:-https://api.devnet.solana.com}"
+      SOLANA_WS_URL: "${SOLANA_WS_URL:-wss://api.devnet.solana.com}"
+      VAULTIX_API_KEY: "${VAULTIX_API_KEY:-}"
+      RUST_LOG: "${RUST_LOG:-info,vaultix=debug}"
+    ports:
+      - "8080:8080"
+    volumes:
+      - vaultix-data:/data
+
+  dashboard:
+    build:
+      context: .
+      dockerfile: Dockerfile.dashboard
+    environment:
+      VAULTIX_API_URL: http://api:8080
+    ports:
+      - "8501:8501"
+    depends_on:
+      - api
+
+  gateway:
+    build:
+      context: .
+      dockerfile: Dockerfile.gateway
+    environment:
+      VAULTIX_GATEWAY_HOST: 0.0.0.0
+      VAULTIX_GATEWAY_PORT: "8082"
+      VAULTIX_GATEWAY_API_URL: http://api:8080
+      VAULTIX_GATEWAY_API_KEY: "${VAULTIX_API_KEY:-}"
+      VAULTIX_GATEWAY_FAIL_OPEN: "false"
+      SOLANA_RPC_URL: "${SOLANA_RPC_URL:-https://api.devnet.solana.com}"
+    ports:
+      - "8082:8082"
+    depends_on:
+      - api
+
+volumes:
+  vaultix-data:
